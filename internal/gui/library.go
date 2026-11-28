@@ -173,11 +173,45 @@ func revealable(v *library.View) []string {
 	return out
 }
 
+func codexPlugins(rw http.ResponseWriter, r *http.Request) {
+	// A web request forwarded over loopback still isn't from the desktop.
+	rw.Header().Set("Cache-Control", "no-store")
+	if scheme, _ := r.Context().Value(windowSchemeKey{}).(string); scheme == "" {
+		rw.Header().Set("Content-Type", "application/json")
+		rw.WriteHeader(http.StatusForbidden)
+		writeJSON(rw, map[string]string{"error": "Codex plugins are only available in the Jianmu desktop window"})
+		return
+	}
+	if r.Method != http.MethodPost {
+		view, err := library.ReadCodexPlugins(r.Context())
+		if err != nil {
+			fail(rw, err)
+			return
+		}
+		writeJSON(rw, view)
+		return
+	}
+	var in library.CodexPluginChange
+	dec := json.NewDecoder(http.MaxBytesReader(rw, r.Body, 16<<10))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
+		fail(rw, errors.New("invalid Codex plugin action JSON"))
+		return
+	}
+	if err := library.ChangeCodexPlugins(r.Context(), in); err != nil {
+		fail(rw, err)
+		return
+	}
+	writeJSON(rw, map[string]bool{"ok": true})
+}
+
 func libraryRoutes(mux *http.ServeMux, w Windows) {
 	browserRoutes(mux, w)
 	memoryRoutes(mux)
 	memoryDistillRoutes(mux)
 	memorySemanticRoutes(mux)
+	mux.HandleFunc("GET /api/library/codex-plugins", codexPlugins)
+	mux.HandleFunc("POST /api/library/codex-plugins", codexPlugins)
 	mux.HandleFunc("GET /api/library", func(rw http.ResponseWriter, r *http.Request) {
 		v, err := libraryRead(nil, r.URL.Query().Get("glance") == "1")
 		if err != nil {

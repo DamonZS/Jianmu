@@ -947,6 +947,7 @@ jianmu.plugin("library", (ctx) => {
       ["env", t("Variables") + n("env")],
       ["subagents", t("Subagents") + n("subagents")],
       ["plugins", t("Claude plugins") + n("plugins")],
+      ...(hasCodexPlugins() ? [["codex-plugins", t("Codex plugins")]] : []),
       ["rtk", "RTK"],
       ["bili", "billion-context"],
       ...(hasPi() ? [["pi", t("Pi packages")]] : []),
@@ -1004,7 +1005,7 @@ jianmu.plugin("library", (ctx) => {
     // last picked is kept for when there is one
     if (agentless()) tab = "mcp";
     // Pi's tab only while a Pi is here; the pick is kept for when one is
-    else if (tab === "pi" && !hasPi()) tab = "instructions";
+    else if ((tab === "pi" && !hasPi()) || (tab === "codex-plugins" && !hasCodexPlugins())) tab = "instructions";
     const head = libHead({ mcp: lib.servers.length, skills: lib.skills.length, hooks: (lib.hooks || []).length, env: (lib.env || []).length, subagents: (lib.subagents || []).length, plugins: (lib.plugins || []).length });
     page.append(libraryTitle(), head);
     head.classList.toggle("stuck", top > 0);
@@ -1035,6 +1036,7 @@ jianmu.plugin("library", (ctx) => {
     else if (tab === "env") renderEnv(body);
     else if (tab === "subagents") renderSubagents(body);
     else if (tab === "plugins") renderPlugins(body);
+    else if (tab === "codex-plugins") renderCodexPlugins(body);
     else renderSkills(body);
     page.append(body);
     for (const n of body.querySelectorAll(".row-head .note")) n.title = n.textContent;
@@ -4786,6 +4788,158 @@ jianmu.plugin("library", (ctx) => {
     if (!s) requestAnimationFrame(() => name.focus());
   }
 
+  // ---------- Codex plugins ----------
+
+  function hasCodexPlugins() {
+    return !!lib && shownAgents().some((a) => a.id === "codex");
+  }
+
+  let codexPlugins, codexError = "", codexBusy = false, codexFilter = "";
+  const codexEndpoint = "library/codex-plugins";
+
+  async function loadCodexPlugins() {
+    if (codexBusy) return;
+    codexBusy = true;
+    codexError = "";
+    render();
+    try { codexPlugins = await api(codexEndpoint); }
+    catch (e) { codexError = e.message; }
+    finally { codexBusy = false; if (tab === "codex-plugins") render(); }
+  }
+
+  function renderCodexPlugins(body) {
+    const section = el("section", "lib-codex");
+    const header = el("div", "row-head");
+    const refresh = button(t("Refresh"), "", loadCodexPlugins);
+    refresh.dataset.lib = "codex-refresh";
+    refresh.disabled = codexBusy;
+    header.append(el("h2", "label", t("Codex plugins")), el("span", "grow"));
+    section.append(header);
+    body.append(section);
+    if (window.bootPrefs?.web) {
+      section.append(intro(t("Open the Jianmu desktop app to manage Codex plugins on this computer.")));
+      return;
+    }
+    header.append(refresh);
+    section.append(intro(t("Codex manages native plugins. Jianmu does not change account or organization permissions.")));
+    if (codexError) {
+      const error = el("p", "lib-read-error", codexError);
+      error.setAttribute("role", "alert");
+      section.append(error);
+    }
+    if (codexBusy) section.append(intro(t("Loading…")));
+    if (!codexPlugins) {
+      if (!codexBusy && !codexError) queueMicrotask(() => {
+        if (section.isConnected && tab === "codex-plugins") void loadCodexPlugins();
+      });
+      return;
+    }
+
+    const where = el("div", "lib-codex-actions");
+    where.append(el("span", "sub", t("Codex home: {path}", { path: tilde(codexPlugins.home) })));
+    if (skillAgents().some((a) => a.id === "codex")) where.append(button(t("New skill"), "", () => newSkill(["codex"])));
+    where.append(button(t("Skills"), "", () => openTab("skills")));
+    section.append(where);
+    const repoHead = el("div", "row-head");
+    const addSource = button(t("Add marketplace"), "", () => codexPluginSheet(t("Add marketplace"), { action: "add-marketplace" }));
+    addSource.disabled = codexBusy;
+    repoHead.append(el("h3", "label", t("Marketplaces")), el("span", "grow"), addSource);
+    section.append(repoHead);
+    const repos = el("div", "list lib-list");
+    for (const repo of codexPlugins.marketplaces) {
+      const who = el("div", "who");
+      who.append(el("div", "name", repo.name));
+      if (repo.source || repo.root) who.append(el("div", "sub", repo.source || tilde(repo.root)));
+      const acts = el("div", "lib-codex-actions");
+      for (const [label, action] of [["Update", "upgrade-marketplace"], ["Remove", "remove-marketplace"]]) {
+        const b = button(t(label), "", () => codexPluginSheet(t(label), { action, marketplace: repo.name }));
+        b.disabled = codexBusy;
+        b.setAttribute("aria-label", `${t(label)}: ${repo.name}`);
+        acts.append(b);
+      }
+      const row = el("div", "row");
+      row.append(who, acts);
+      repos.append(row);
+    }
+    section.append(codexPlugins.marketplaces.length ? repos : intro(t("No Codex marketplaces found.")));
+
+    const filter = el("input");
+    filter.type = "search";
+    filter.value = codexFilter;
+    filter.dataset.lib = "codex-filter";
+    const filterLabel = el("label", "lib-codex-filter", el("span", "label", t("Filter plugins")));
+    filterLabel.append(filter);
+    const plugins = el("div", "list lib-list");
+    const noPlugins = intro(t("No matching Codex plugins."));
+    const items = codexPlugins.plugins.map((plugin) => {
+      const who = el("div", "who");
+      who.append(el("div", "name", plugin.name), el("div", "sub", plugin.marketplace));
+      if (plugin.description) who.append(el("div", "sub", plugin.description));
+      const acts = el("div", "lib-codex-actions",
+        tag(t(plugin.installed ? "Installed" : plugin.unavailable ? "Unavailable" : "Available"), ""));
+      const label = t(plugin.installed ? "Uninstall" : "Install");
+      const change = button(label, "", () => codexPluginSheet(label, {
+        action: plugin.installed ? "remove-plugin" : "install-plugin", marketplace: plugin.marketplace, plugin: plugin.name,
+      }));
+      change.disabled = codexBusy || (!plugin.installed && plugin.unavailable);
+      change.setAttribute("aria-label", `${label}: ${plugin.name}@${plugin.marketplace}`);
+      acts.append(change);
+      const row = el("div", "row");
+      row.append(who, acts);
+      return { text: [plugin.name, plugin.marketplace, plugin.description].join(" ").toLowerCase(), row };
+    });
+    plugins.append(...items.map((item) => item.row));
+    const applyFilter = () => {
+      const q = codexFilter.trim().toLowerCase();
+      for (const item of items) item.row.hidden = !item.text.includes(q);
+      plugins.hidden = !items.some((item) => !item.row.hidden);
+      noPlugins.hidden = !plugins.hidden;
+    };
+    filter.oninput = () => { codexFilter = filter.value; applyFilter(); };
+    section.append(filterLabel, plugins, noPlugins);
+    applyFilter();
+  }
+
+  function codexPluginSheet(title, request) {
+    const ed = el("div", "editor lib-editor lib-codex-sheet");
+    ed.append(el("div", "ehead", el("b", "", title)));
+    ed.append(intro(t("Codex home: {path}", { path: tilde(codexPlugins.home) })));
+    const source = el("input");
+    source.type = "text";
+    source.required = true;
+    const adding = request.action === "add-marketplace";
+    if (adding) {
+      const label = el("label", "lib-codex-filter", el("span", "label", t("Marketplace source")));
+      label.append(source);
+      ed.append(label, intro(t("Use an absolute folder path, owner/repo, or a Git URL.")));
+    }
+    else ed.append(el("p", "lib-confirm", request.plugin ? `${request.plugin}@${request.marketplace}` : request.marketplace));
+    const error = el("div", "editor-error");
+    error.setAttribute("aria-live", "assertive");
+    ed.append(error);
+    const cancel = button(t("Cancel"), "", () => closeLibModal());
+    const go = button(title, "primary", async () => {
+      if (codexBusy || (adding && !source.reportValidity())) return;
+      go.disabled = cancel.disabled = codexBusy = true;
+      error.textContent = "";
+      try { await api(codexEndpoint, adding ? { ...request, source: source.value.trim() } : request); }
+      catch (e) { error.textContent = e.message; go.disabled = cancel.disabled = codexBusy = false; return; }
+      codexBusy = false;
+      if (ed.isConnected) await closeLibModal(true);
+      if (tab === "codex-plugins") void loadCodexPlugins();
+      else codexPlugins = null;
+    });
+    const bar = el("div", "bar");
+    bar.append(el("span", "grow"), cancel, go);
+    ed.append(bar);
+    if (adding) source.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); e.stopPropagation(); go.click(); }
+    };
+    modal = { save: () => go.click() };
+    openLib(ed);
+    if (adding) requestAnimationFrame(() => source.focus({ preventScroll: true }));
+  }
+
   // ---------- Claude plugins ----------
 
   // A Claude Code plugin kept as one item (FakeshadowzZ on X): its skills,
@@ -6963,9 +7117,9 @@ jianmu.plugin("library", (ctx) => {
   // A skill of the user's own: a name and a description make its SKILL.md
   // in the library's folder (josephBenchap on X); it opens in the reader,
   // whose path opens it in their editor.
-  function newSkill() {
+  function newSkill(selected) {
     const all = skillAgents();
-    const d = { name: "", description: "", agents: all.map((a) => a.id) };
+    const d = { name: "", description: "", agents: selected ?? all.map((a) => a.id) };
     const ed = el("div", "editor lib-editor lib-newskill");
     const head = el("div", "ehead");
     head.append(glyph(GLYPH.skill), el("b", "", t("New skill")));

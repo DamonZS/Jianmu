@@ -374,6 +374,8 @@ var notYet = map[string]string{
 	"POST /api/masking/preview":                  U,  // masking.go
 	"POST /api/masking/values":                   U,  // masking.go
 	"GET /api/library/bili":                      L,  // library.go
+	"GET /api/library/codex-plugins":             L,  // library.go: native desktop only
+	"POST /api/library/codex-plugins":            L,  // library.go: native desktop only
 	"GET /api/library/icon":                      W,  // library.go
 	"GET /api/library/market/servers":            L,  // library.go
 	"GET /api/library/market/skills":             L,  // library.go

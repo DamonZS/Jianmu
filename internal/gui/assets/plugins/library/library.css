@@ -194,6 +194,15 @@ button.row.lib-hubfolded:hover { background: var(--pill); }
 
 /* rows */
 .lib-list .row { min-height: 50px; padding: 7px 10px 7px 12px; gap: 11px; }
+.lib-codex :is(.row, .row-head), .lib-codex-actions { flex-wrap: wrap; }
+.lib-codex-actions { display: flex; align-items: center; gap: 6px; }
+.lib-codex-actions > .sub { margin-inline-end: auto; }
+.lib-codex .row > .who { flex: 1 1 160px; min-width: 0; }
+.lib-codex :is(.who, .lib-codex-actions, .lib-read-error), .lib-codex-sheet :is(.lib-confirm, .editor-error, .lib-intro) { overflow-wrap: anywhere; }
+.lib-codex [hidden] { display: none; }
+.lib-codex h3 { margin: 0; }
+.lib-codex-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px 6px; }
+.lib-codex-filter input { flex: 1 1 180px; min-width: 0; }
 .lib-row.click { cursor: default; transition: background .14s var(--ease); }
 .lib-row.click:hover { background: var(--card-2); }
 /* a long name, link or description breaks anywhere rather than pushing
