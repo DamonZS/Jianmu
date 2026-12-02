@@ -225,18 +225,20 @@ func mask(rings [][][2]float64, n int, k float64) []bool {
 	return out
 }
 
-// glyph is the mark alone, black on clear, as big on an n-pixel canvas as
-// app draws it on its tile: the layer of build/darwin/AppIcon.icon, which
-// macOS 26 lays on a tile of its own, light or dark (#117), tinting the
-// layer's alpha.
+// glyph puts the colored rings on a transparent layer for macOS's icon tile.
 func glyph(n int) image.Image {
-	S := float64(n)
-	k := S * 0.8 / 44
-	o := S/2 - 22*k
-	cov := coverage(silhouette(parse(fullSVG)), n, 4, k, o, o)
+	size := float64(n)
+	scale := size * 0.8 / 44
+	offset := size/2 - 22*scale
 	img := image.NewNRGBA(image.Rect(0, 0, n, n))
-	for i, a := range cov {
-		img.SetNRGBA(i%n, i/n, color.NRGBA{0, 0, 0, uint8(a*255 + 0.5)})
+	for _, shape := range parse(fullSVG) {
+		for index, alpha := range coverage(shape.polys, n, 4, scale, offset, offset) {
+			if alpha > 0 {
+				img.SetNRGBA(index%n, index/n, color.NRGBA{
+					uint8(shape.col[0]), uint8(shape.col[1]), uint8(shape.col[2]), uint8(alpha*255 + 0.5),
+				})
+			}
+		}
 	}
 	return img
 }

@@ -91,6 +91,8 @@ Asset names must match what the updater expects (`BinaryAsset` and `AppAsset` in
 
 On Apple Silicon, download `jianmu-macos-arm64.dmg` from GitHub Releases. Open the DMG, drag `jianmu.app` to `Applications`, then open it from Applications. The release job mounts the finished DMG to check the link and the app's signature before upload.
 
+The release job compiles the adaptive Finder and Dock icon from `build/darwin/AppIcon.icon` with Xcode 26 before signing. Local `make app` builds use the bundled double-ring `.icns`.
+
 Without Apple credentials, the job ad-hoc signs the app bundle and publishes the DMG without notarization. If macOS says it cannot verify the developer and you trust the download, use Open Anyway in System Settings → Privacy & Security if available. See [Apple's guidance](https://support.apple.com/en-us/102445).
 
 To enable Developer ID signing and notarization, configure all five GitHub Actions secrets:

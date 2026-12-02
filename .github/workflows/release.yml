@@ -114,6 +114,7 @@ jobs:
           set -eu
           version=$(printf '%s' "$VERSION" | tr -cd 'A-Za-z0-9._+-')
           make app VERSION="$version"
+          DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer make app-icon-catalog
           bundle_version=${version#v}
           bundle_version=${bundle_version%%[-+]*}
           plutil -replace CFBundleShortVersionString -string "$bundle_version" jianmu.app/Contents/Info.plist

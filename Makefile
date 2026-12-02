@@ -32,7 +32,7 @@ ifeq ($(shell go env GOOS),android)
   TAGS = nogui
 endif
 
-.PHONY: assets-pack build-release build cli install test test-ui app icons release release-cli release-windows release-linux clean dev dev-once
+.PHONY: assets-pack build-release build cli install test test-ui app app-icon-catalog icons release release-cli release-windows release-linux clean dev dev-once
 
 # A release build embeds the UI's files as one zip instead of the tree
 # (internal/gui/assets_packed.go): a Windows or Linux download is the raw
@@ -72,10 +72,17 @@ app: build-release
 	@mkdir -p jianmu.app/Contents/MacOS jianmu.app/Contents/Resources
 	@cp jianmu jianmu.app/Contents/MacOS/jianmu
 	@cp build/darwin/jianmu.icns jianmu.app/Contents/Resources/jianmu.icns
-	@cp build/darwin/Assets.car jianmu.app/Contents/Resources/Assets.car
 	@cp THIRD_PARTY_NOTICES jianmu.app/Contents/Resources/THIRD_PARTY_NOTICES
 	@sed 's/@VERSION@/$(VERSION)/' build/darwin/Info.plist > jianmu.app/Contents/Info.plist
 	@echo "  jianmu.app"
+
+app-icon-catalog:
+	@go run build/icon/gen.go glyph 1024 build/darwin/AppIcon.icon/Assets/jianmu.png
+	@rm -rf build/darwin/actool && mkdir -p build/darwin/actool
+	@xcrun actool build/darwin/AppIcon.icon --compile build/darwin/actool --platform macosx \
+		--minimum-deployment-target 11.0 --app-icon AppIcon --output-partial-info-plist build/darwin/actool/partial.plist
+	@mv build/darwin/actool/Assets.car jianmu.app/Contents/Resources/Assets.car && rm -rf build/darwin/actool
+	@plutil -insert CFBundleIconName -string AppIcon jianmu.app/Contents/Info.plist
 
 icons:
 	@go run build/icon/gen.go tray internal/gui/tray.png
@@ -100,14 +107,7 @@ icons:
 		go run build/icon/gen.go app $$((s*2)) build/darwin/jianmu.iconset/icon_$${s}x$${s}@2x.png; \
 	done
 	@iconutil -c icns build/darwin/jianmu.iconset -o build/darwin/jianmu.icns && rm -rf build/darwin/jianmu.iconset
-	@# macOS 26 draws the Dock icon from AppIcon.icon (Xcode 26's actool) in every icon
-	@# style: light, dark, and clear or tinted, where the mark's luminance takes the tint;
-	@# the compiled Assets.car is kept in the tree so a release needn't have it
 	@go run build/icon/gen.go glyph 1024 build/darwin/AppIcon.icon/Assets/jianmu.png
-	@rm -rf build/darwin/actool && mkdir -p build/darwin/actool
-	@xcrun actool build/darwin/AppIcon.icon --compile build/darwin/actool --platform macosx \
-		--minimum-deployment-target 11.0 --app-icon AppIcon --output-partial-info-plist build/darwin/actool/partial.plist >/dev/null
-	@mv build/darwin/actool/Assets.car build/darwin/Assets.car && rm -rf build/darwin/actool
 
 release: clean build-release
 	@mkdir -p dist
