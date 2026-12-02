@@ -28,6 +28,8 @@ jobs:
           fetch-depth: 0
       - name: version and update notes
         id: v
+        env:
+          MACOS_NOTARIZATION_CONFIGURED: ${{ secrets.MACOS_CERTIFICATE != '' }}
         run: |
           set -eu
           if [ "$GITHUB_REF_TYPE" = tag ]; then
@@ -50,6 +52,12 @@ jobs:
             git log "$range" --no-merges --pretty='- %s' | grep -v '^- Merge' || true
             echo
             if [ -n "$prev" ]; then echo "完整对比：https://github.com/${GITHUB_REPOSITORY}/compare/${prev}...${version}"; fi
+            echo
+            echo 'macOS：下载对应的 DMG，打开后把「建木」拖到「应用程序」，再从「应用程序」打开。'
+            if [ "$MACOS_NOTARIZATION_CONFIGURED" != true ]; then
+              echo
+              echo '这个版本未经过 Apple 公证。若 macOS 提示无法验证开发者，且你确认安装包来自本发行页，可在「系统设置 → 隐私与安全性」选择「仍要打开」（如有此选项）。'
+            fi
           } > notes.md
           echo "version=$version" >> "$GITHUB_OUTPUT"
           cat notes.md
@@ -98,18 +106,92 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: build the app and its dmg
+      - name: build the macOS app
         env:
           VERSION: ${{ needs.trigger-release.outputs.version }}
+          ARCH: ${{ matrix.arch }}
         run: |
           set -eu
-          v=$(printf '%s' "$VERSION" | tr -cd 'A-Za-z0-9._+-')
-          make app VERSION="$v"
+          version=$(printf '%s' "$VERSION" | tr -cd 'A-Za-z0-9._+-')
+          make app VERSION="$version"
+          bundle_version=${version#v}
+          bundle_version=${bundle_version%%[-+]*}
+          plutil -replace CFBundleShortVersionString -string "$bundle_version" jianmu.app/Contents/Info.plist
+          plutil -replace CFBundleVersion -string "$bundle_version" jianmu.app/Contents/Info.plist
+          expected_arch=$ARCH
+          if [ "$ARCH" = x64 ]; then expected_arch=x86_64; fi
+          test "$(lipo -archs jianmu.app/Contents/MacOS/jianmu)" = "$expected_arch"
+      - name: sign the app and package the macOS disk image
+        env:
+          ARCH: ${{ matrix.arch }}
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          identity=-
+          if [ -n "$MACOS_CERTIFICATE$MACOS_CERTIFICATE_PASSWORD$APPLE_NOTARY_KEY$APPLE_NOTARY_KEY_ID$APPLE_NOTARY_ISSUER_ID" ]; then
+            : "${MACOS_CERTIFICATE:?Set the MACOS_CERTIFICATE release secret}"
+            : "${MACOS_CERTIFICATE_PASSWORD:?Set the MACOS_CERTIFICATE_PASSWORD release secret}"
+            : "${APPLE_NOTARY_KEY:?Set the APPLE_NOTARY_KEY release secret}"
+            : "${APPLE_NOTARY_KEY_ID:?Set the APPLE_NOTARY_KEY_ID release secret}"
+            : "${APPLE_NOTARY_ISSUER_ID:?Set the APPLE_NOTARY_ISSUER_ID release secret}"
+
+            umask 077
+            keychain="$RUNNER_TEMP/jianmu-release.keychain-db"
+            certificate="$RUNNER_TEMP/jianmu-developer-id.p12"
+            notary_key="$RUNNER_TEMP/jianmu-notary.p8"
+            keychain_password=$(openssl rand -hex 32)
+            security create-keychain -p "$keychain_password" "$keychain"
+            trap 'rm -f "$certificate" "$notary_key"; security delete-keychain "$keychain"' EXIT
+            printf '%s' "$MACOS_CERTIFICATE" | base64 -D > "$certificate"
+            printf '%s' "$APPLE_NOTARY_KEY" | base64 -D > "$notary_key"
+            security set-keychain-settings -lut 3600 "$keychain"
+            security unlock-keychain -p "$keychain_password" "$keychain"
+            security import "$certificate" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
+            security list-keychains -d user -s "$keychain"
+            identity=$(security find-identity -v -p codesigning "$keychain" | awk '/"Developer ID Application:/ && !found { print $2; found=1 }')
+            : "${identity:?The certificate must contain a valid Developer ID Application identity}"
+            codesign --force --options runtime --timestamp --keychain "$keychain" --sign "$identity" jianmu.app
+          else
+            codesign --force --sign - jianmu.app
+          fi
+          codesign --verify --deep --strict --verbose=2 jianmu.app
+
           mkdir -p dist
           du -sh jianmu.app
           df -h . "$RUNNER_TEMP"
+          stage="$RUNNER_TEMP/jianmu-dmg"
+          mkdir "$stage"
+          ditto jianmu.app "$stage/jianmu.app"
+          ln -s /Applications "$stage/Applications"
           size=$(du -sk jianmu.app | awk '{ printf "%.0fk\n", $1 * 2 + 65536 }')
-          hdiutil create -size "$size" -fs HFS+ -volname Jianmu -srcfolder jianmu.app -ov -format UDZO "dist/jianmu-macos-${{ matrix.arch }}.dmg"
+          dmg="dist/jianmu-macos-$ARCH.dmg"
+          hdiutil create -size "$size" -fs HFS+ -volname Jianmu -srcfolder "$stage" -ov -format UDZO "$dmg"
+          if [ "$identity" != - ]; then
+            codesign --timestamp --keychain "$keychain" --sign "$identity" "$dmg"
+            notary_result="$RUNNER_TEMP/jianmu-notary.json"
+            xcrun notarytool submit "$dmg" --key "$notary_key" --key-id "$APPLE_NOTARY_KEY_ID" \
+              --issuer "$APPLE_NOTARY_ISSUER_ID" --wait --output-format json | tee "$notary_result"
+            jq -e '.status == "Accepted"' "$notary_result"
+            xcrun stapler staple "$dmg"
+            xcrun stapler validate "$dmg"
+            codesign --verify --strict --verbose=2 "$dmg"
+          fi
+      - name: verify the packaged macOS app
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          dmg="dist/jianmu-macos-$ARCH.dmg"
+          mount=$(mktemp -d "$RUNNER_TEMP/jianmu-mount.XXXXXX")
+          hdiutil attach -readonly -nobrowse -verify -mountpoint "$mount" "$dmg"
+          trap 'hdiutil detach "$mount"' EXIT
+          test "$(readlink "$mount/Applications")" = /Applications
+          codesign --verify --deep --strict --verbose=2 "$mount/jianmu.app"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-macos-${{ matrix.arch }}

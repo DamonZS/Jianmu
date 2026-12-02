@@ -83,11 +83,25 @@ The Linux desktop build links GTK 3 and WebKitGTK 4.1 through cgo and must be bu
 Release assets:
 
 - `jianmu-windows-x64.exe`, `jianmu-windows-arm64.exe`
-- `jianmu-macos-x64.dmg`, `jianmu-macos-arm64.dmg` (not notarized)
+- `jianmu-macos-x64.dmg`, `jianmu-macos-arm64.dmg` (Apple notarization status is in the release notes)
 - `jianmu-linux-x64`, `jianmu-linux-arm64`
 - Source code (zip) and Source code (tar.gz)
 
 Asset names must match what the updater expects (`BinaryAsset` and `AppAsset` in `internal/update/update.go`).
+
+On Apple Silicon, download `jianmu-macos-arm64.dmg` from GitHub Releases. Open the DMG, drag `jianmu.app` to `Applications`, then open it from Applications. The release job mounts the finished DMG to check the link and the app's signature before upload.
+
+Without Apple credentials, the job ad-hoc signs the app bundle and publishes the DMG without notarization. If macOS says it cannot verify the developer and you trust the download, use Open Anyway in System Settings → Privacy & Security if available. See [Apple's guidance](https://support.apple.com/en-us/102445).
+
+To enable Developer ID signing and notarization, configure all five GitHub Actions secrets:
+
+- `MACOS_CERTIFICATE`: Base64-encoded Developer ID Application `.p12` containing the certificate and private key.
+- `MACOS_CERTIFICATE_PASSWORD`: the password for that `.p12`.
+- `APPLE_NOTARY_KEY`: Base64-encoded App Store Connect team API key (`.p8`) for notarization.
+- `APPLE_NOTARY_KEY_ID` and `APPLE_NOTARY_ISSUER_ID`: the key and issuer IDs for that API key.
+
+With these secrets, the job uploads each DMG after Apple accepts it and the stapled ticket validates. The release checksum covers the final DMG in either mode.
+If an older installation has no Developer ID or comes from a different Apple team, install the new app from the DMG once. The in-app updater requires the same signing team.
 
 ## Update feed
 

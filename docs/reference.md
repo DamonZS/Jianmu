@@ -3338,8 +3338,10 @@ download address fails, toporeduce.cn's feed points each file at
 `toporeduce.cn/dl/<tag>/<file>`, which redirects to the API's address, so an
 older jianmu can update too.
 
-Mac releases are signed and notarised; the Windows and Linux builds are not
-signed yet (Windows SmartScreen may ask before the first run). Every build
+Mac releases are signed with Developer ID and notarised when the release
+workflow has Apple credentials. Otherwise the app bundle is ad-hoc signed
+and the release notes identify the DMG as unnotarised. The Windows and Linux
+builds are unsigned (Windows SmartScreen may ask before the first run). Every build
 keeps itself current: the app
 downloads a new version in the background and installs it when you restart
 (*Restart to Update* in the menu) or quit; `jianmu update` does the same from
