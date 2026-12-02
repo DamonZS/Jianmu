@@ -89,8 +89,26 @@ jobs:
           path: dist/jianmu-*
           if-no-files-found: error
 
+  macos-icon:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: compile the shared macOS icon catalog
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        run: make app-icon-catalog
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-icon
+          path: build/darwin/actool/Assets.car
+          if-no-files-found: error
+
   macos:
-    needs: trigger-release
+    needs: [trigger-release, macos-icon]
     strategy:
       fail-fast: false
       matrix:
@@ -106,6 +124,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-icon
+          path: build/darwin/actool
       - name: build the macOS app
         env:
           VERSION: ${{ needs.trigger-release.outputs.version }}
@@ -114,7 +136,8 @@ jobs:
           set -eu
           version=$(printf '%s' "$VERSION" | tr -cd 'A-Za-z0-9._+-')
           make app VERSION="$version"
-          DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer make app-icon-catalog
+          cp build/darwin/actool/Assets.car jianmu.app/Contents/Resources/Assets.car
+          plutil -insert CFBundleIconName -string AppIcon jianmu.app/Contents/Info.plist
           bundle_version=${version#v}
           bundle_version=${bundle_version%%[-+]*}
           plutil -replace CFBundleShortVersionString -string "$bundle_version" jianmu.app/Contents/Info.plist

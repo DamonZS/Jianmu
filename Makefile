@@ -81,8 +81,6 @@ app-icon-catalog:
 	@rm -rf build/darwin/actool && mkdir -p build/darwin/actool
 	@xcrun actool build/darwin/AppIcon.icon --compile build/darwin/actool --platform macosx \
 		--minimum-deployment-target 11.0 --app-icon AppIcon --output-partial-info-plist build/darwin/actool/partial.plist
-	@mv build/darwin/actool/Assets.car jianmu.app/Contents/Resources/Assets.car && rm -rf build/darwin/actool
-	@plutil -insert CFBundleIconName -string AppIcon jianmu.app/Contents/Info.plist
 
 icons:
 	@go run build/icon/gen.go tray internal/gui/tray.png
