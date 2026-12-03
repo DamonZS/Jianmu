@@ -47,3 +47,15 @@ test("daily follows the Daily feed's version by digest, without a build", () => 
   assert.doesNotMatch(y, /build-push-action|docker (buildx )?build\s/);
   assert.match(y, /workflows: \[Release, Docker\]/);
 });
+
+test("daily requires an explicit Daily selection before inspecting an image", () => {
+  const y = read("../.github/workflows/docker-daily.yml");
+  assert.match(y, /jq -er 'select\(\.channel == "daily"\) \| \.version'/);
+  assert.match(y, /Daily feed did not return a Daily selection[\s\S]*?exit 0[\s\S]*?source="\$IMAGE:v\$version"/);
+});
+
+test("daily waits for a missing version image and surfaces other registry errors", () => {
+  const y = read("../.github/workflows/docker-daily.yml");
+  assert.match(y, /if ! wanted=\$\(digest "\$source" 2>&1\); then/);
+  assert.match(y, /"ERROR: \$source: not found"[\s\S]*?exit 0[\s\S]*?exit 1[\s\S]*?imagetools create/);
+});

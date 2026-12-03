@@ -41,14 +41,20 @@ jobs:
             echo "::warning::Daily feed unavailable; daily stays unchanged"
             exit 0
           fi
-          version=$(jq -r '.version // empty' <<<"$body")
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::warning::Daily feed named no release; daily stays unchanged"
+          if ! version=$(jq -er 'select(.channel == "daily") | .version' <<<"$body") || [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::warning::Daily feed did not return a Daily selection"
             exit 0
           fi
           source="$IMAGE:v$version"
           digest() { docker buildx imagetools inspect "$1" --format '{{json .}}' | jq -er '.manifest.digest'; }
-          wanted=$(digest "$source")
+          if ! wanted=$(digest "$source" 2>&1); then
+            if [[ "$wanted" == "ERROR: $source: not found" ]]; then
+              echo "::warning::The Daily version image $source is unavailable. Promotion will retry on Docker completion or the hourly schedule."
+              exit 0
+            fi
+            printf '%s\n' "$wanted" >&2
+            exit 1
+          fi
           current=$(digest "$IMAGE:daily" 2>/dev/null || true)
           if [[ "$current" == "$wanted" ]]; then exit 0; fi
           docker buildx imagetools create --prefer-index=false -t "$IMAGE:daily" "$IMAGE@$wanted"
