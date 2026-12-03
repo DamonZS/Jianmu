@@ -12,6 +12,7 @@ import (
 
 	"github.com/DamonZS/Jianmu/internal/agent"
 	"github.com/DamonZS/Jianmu/internal/provider"
+	"github.com/DamonZS/Jianmu/internal/testenv"
 )
 
 // cliHome is groupsHome with every other folder an agent keeps files in
@@ -26,6 +27,9 @@ func cliHome(t *testing.T) {
 	was := agent.Running
 	agent.Running = func(...string) bool { return false }
 	t.Cleanup(func() { agent.Running = was })
+	rewired := agent.Rewired
+	agent.Rewired = func(string) {}
+	t.Cleanup(func() { agent.Rewired = rewired })
 	home := os.Getenv("HOME")
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, ".local", "share"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, ".local", "state"))
@@ -111,6 +115,7 @@ func codexOnAdvanced(t *testing.T) string {
 			t.Fatalf("jianmu %s: %v", strings.Join(args, " "), err)
 		}
 	}
+	agent.SyncCatalogSettled()
 	if b, _ := os.ReadFile(path); !strings.Contains(string(b), `"group/advanced"`) || !strings.Contains(string(b), "trust_level") {
 		t.Fatalf("Codex isn't on group/advanced:\n%s", b)
 	}
@@ -190,10 +195,15 @@ func TestAgentFieldNameShowsIt(t *testing.T) {
 // the model's (TestClaudeTierNamesSetTheModel).
 func TestEveryAgentFieldNameWritesNothing(t *testing.T) {
 	cliHome(t)
+	t.Setenv("PATH", filepath.Join(os.Getenv(testenv.Marker), "bin"))
 	writeHomeFile(t, filepath.Join(".claude", "settings.json"), "{\n  \"model\": \"opus\",\n  \"theme\": \"dark\"\n}\n")
 	if _, err := printed(t, func() error { return run([]string{"version"}) }); err != nil {
 		t.Fatal(err)
 	}
+	previousStartUp := startUp
+	startUp()
+	startUp = func() {}
+	t.Cleanup(func() { startUp = previousStartUp })
 	before := homeFiles(t)
 	try := func(args []string, ok func(out string, err error) bool, want string) {
 		t.Helper()

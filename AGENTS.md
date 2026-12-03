@@ -1,5 +1,15 @@
 # Notes for coding agents
 
+## Magpie sync baseline
+
+The 2026-12-03 feature port to Jianmu `main` is recorded in
+`83df5dc4f0df3e929a2ea7cb0acd07a6ee6709f2`. The upstream review ended at
+`yetone/magpie` `54ebb8b1670236fa7b66305683d4f98fefc4dd58`. Its reference
+release `v0.1.5490` points to `324354d623935947c9ef9c3bf8ae4a613ad13202`.
+For the next sync, compare upstream changes after `54ebb8b` with Jianmu's
+current `main` and check outstanding feature gaps against the earlier
+port. The port covers selected features within that upstream range.
+
 Artifact speech port (2026-12-03): `bfa5d311` TTS and `4b5d123f`
 dictation use separate shell/page HMAC tokens, loopback-only routes and the
 existing opaque page CSP. Speech uses the `artifacts` agent and synthetic
