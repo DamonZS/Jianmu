@@ -29,6 +29,7 @@ jianmu.plugin("sessions", (ctx) => {
   let found = null;       // { agent, needle, hits: Map(id -> hit), busy, cut, unread, searched, total, error }
   let searchCtl = null;
   let searchT = 0;
+  let across = null;
   const SEARCH_WAIT = 300;
   const needleOf = (q) => q.trim().split(/\s+/).filter(Boolean).join(" ").toLowerCase();
   let trashOn = false;
@@ -250,8 +251,10 @@ jianmu.plugin("sessions", (ctx) => {
       searchCtl?.abort();
       searchCtl = null;
       found = null;
+      searchAcross("");
       return;
     }
+    searchAcross(data.reads?.gateway ? "" : needle);
     if (found && found.agent === data.agent && found.needle === needle && !found.busy && !found.error) return;
     searchCtl?.abort();
     searchCtl = null;
@@ -271,6 +274,69 @@ jianmu.plugin("sessions", (ctx) => {
     }, SEARCH_WAIT);
   }
 
+  function searchAcross(needle) {
+    if (needle && across?.needle === needle) return;
+    if (across) {
+      clearTimeout(across.timer);
+      across.controller.abort();
+    }
+    across = null;
+    if (!needle) return;
+    const state = across = { needle, hits: [], pending: true, retries: 40, controller: new AbortController() };
+    const read = async () => {
+      try {
+        const result = await api(`sessions/said?q=${encodeURIComponent(needle)}&limit=100`, undefined, undefined, state.controller.signal);
+        if (across !== state) return;
+        state.hits = result.hits || [];
+        state.pending = result.listing || result.indexed < result.total;
+        if (state.pending && state.retries-- > 0 && view === "sessions" && !trashOn) state.timer = setTimeout(read, 3000);
+      } catch (err) {
+        if (across !== state) return;
+        state.error = err.message;
+        state.pending = false;
+      }
+      if (view === "sessions" && !trashOn) redrawList();
+    };
+    state.timer = setTimeout(read, SEARCH_WAIT);
+  }
+
+  function otherAgentMatches() {
+    const state = across;
+    if (!state || state.needle !== needleOf(query)) return null;
+    const matches = state.hits.filter((match) => match.agent !== data.agent).slice(0, 20);
+    if (!matches.length && !state.pending && !state.error) return null;
+    const section = el("section", "list sm-else");
+    section.append(el("h2", "row sm-else-title", t("Other agents")));
+    if (state.pending || state.error) {
+      const note = el("p", "usage-note sm-note", state.error ? t("Couldn't search what was said: {error}", { error: state.error }) : t("Searching what was said…"));
+      note.setAttribute("role", "status");
+      section.append(note);
+    }
+    for (const match of matches) {
+      const details = el("details", "sm-sub sm-else-match");
+      const row = el("summary", "row sm-sub-row");
+      const who = el("span", "who");
+      const snippet = hitLine(match.hit, "span");
+      who.append(el("span", "name", match.title || match.id), el("span", "sub", agentOf(match.agent).name), snippet);
+      const transcript = el("div", "sess-talk");
+      const key = match.agent + "/" + match.id + "?" + state.needle;
+      transcript.dataset.talk = key;
+      row.append(who);
+      details.append(row, transcript);
+      details.open = talkOpen.has(key);
+      details.ontoggle = () => {
+        if (!details.open) {
+          talkOpen.delete(key);
+          return;
+        }
+        talkOpen.add(key);
+        drawTalk(transcript, match, "", state.needle);
+      };
+      section.append(details);
+    }
+    return section;
+  }
+
   // what the search is doing, above the list, when it says more than the
   // rows do
   function searchNote() {
@@ -288,8 +354,8 @@ jianmu.plugin("sessions", (ctx) => {
   }
 
   // the words round where a session said what was searched for
-  function hitLine(h) {
-    const d = el("div", "sub sm-hit");
+  function hitLine(h, tag = "div") {
+    const d = el(tag, "sub sm-hit");
     d.append(h.before || "", el("mark", "", h.match), h.after || "");
     d.title = (h.before || "") + h.match + (h.after || "");
     return d;
@@ -828,8 +894,10 @@ jianmu.plugin("sessions", (ctx) => {
     folderBoxes.clear();
     const note = searchNote();
     if (note) tree.append(note);
+    const otherMatches = selecting ? null : otherAgentMatches();
     if (!list.length) {
       if (!search()?.busy) tree.append(el("div", "empty-state", query ? t("No session matches.") : t("No sessions yet")));
+      if (otherMatches) tree.append(otherMatches);
       return;
     }
     const q = query.trim();
@@ -847,6 +915,7 @@ jianmu.plugin("sessions", (ctx) => {
       tree.append(box);
     }
     if (rest.length) tree.append(othersBox(rest, q));
+    if (otherMatches) tree.append(otherMatches);
     toFocus();
   }
 
@@ -1421,8 +1490,8 @@ jianmu.plugin("sessions", (ctx) => {
 
   // drawTalk fills box with what was said in a session, read from the
   // agent's own file when it is first shown (only read, never written)
-  function drawTalk(box, s, sub = "") {
-    const k = s.agent + "/" + s.id + (sub ? "/" + sub : "");
+  function drawTalk(box, s, sub = "", find = "") {
+    const k = s.agent + "/" + s.id + (sub ? "/" + sub : "") + (find ? "?" + find : "");
     const got = talks.get(k);
     if (!got || got.busy) {
       const note = el("p", "cx-none sm-talk-state", t("Reading…"));
@@ -1437,10 +1506,13 @@ jianmu.plugin("sessions", (ctx) => {
         talks.set(k, value);
         if (!talkOpen.has(k)) return;
         for (const currentBox of page.querySelectorAll(".sess-talk")) {
-          if (currentBox.dataset.talk === k) drawTalk(currentBox, s, sub);
+          if (currentBox.dataset.talk === k) drawTalk(currentBox, s, sub, find);
         }
       };
-      api("sessions/transcript?agent=" + encodeURIComponent(s.agent) + "&id=" + encodeURIComponent(s.id) + (sub ? "&sub=" + encodeURIComponent(sub) : ""))
+      const query = new URLSearchParams({ agent: s.agent, id: s.id });
+      if (sub) query.set("sub", sub);
+      if (find) query.set("find", find);
+      api("sessions/transcript?" + query)
         .then((tr) => finish({ tr }), (err) => finish({ err: err.message }));
       return;
     }
@@ -1449,7 +1521,7 @@ jianmu.plugin("sessions", (ctx) => {
       note.setAttribute("role", "alert");
       const retry = el("button", "text", t("Try again"));
       retry.type = "button";
-      retry.onclick = () => drawTalk(box, s, sub);
+      retry.onclick = () => drawTalk(box, s, sub, find);
       box.replaceChildren(note, retry);
       talks.delete(k);
       return;

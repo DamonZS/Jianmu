@@ -54,9 +54,34 @@ func TestSocketTurn(t *testing.T) {
 }
 
 func TestSocketKeptAsSet(t *testing.T) {
-	for v, want := range map[string]string{"auto": "auto", " On ": "on", "off": "", "": "", "maybe": ""} {
+	for v, want := range map[string]string{"auto": "auto", " On ": "on", "off": "off", "": "", "maybe": ""} {
 		if got := normalize(Provider{ID: "x", Socket: v}).Socket; got != want {
 			t.Errorf("%q kept as %q, want %q", v, got, want)
 		}
+	}
+}
+
+func TestSocketDefaultUsesOnlyOpenAIResponses(t *testing.T) {
+	for _, test := range []struct {
+		name, address, setting string
+		account                *Account
+		want                   bool
+	}{
+		{name: "OpenAI", address: "https://api.openai.com/v1", want: true},
+		{name: "explicit off", address: "https://api.openai.com/v1", setting: "off"},
+		{name: "relay", address: "https://api.openai.com.example/v1"},
+		{name: "plain HTTP", address: "http://api.openai.com/v1"},
+		{name: "subscription", address: "https://api.openai.com/v1", account: &Account{}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			provider := Provider{ID: "openai", Key: "test", Responses: test.address, Socket: test.setting, Account: test.account}
+			req, err := http.NewRequestWithContext(provider.Via(context.Background()), "POST", test.address+"/responses", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok, shun := SocketTurn(req); ok != test.want || shun != test.want {
+				t.Fatalf("SocketTurn = (%t, %t), want (%t, %t)", ok, shun, test.want, test.want)
+			}
+		})
 	}
 }

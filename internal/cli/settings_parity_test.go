@@ -189,6 +189,12 @@ var cliForRoute = map[string]string{
 	"POST /api/settings/search-count":      "jianmu search count",
 	"POST /api/settings/update-mirror":     "jianmu update mirror",
 	"POST /api/sync":                       "jianmu sync",
+	"GET /api/artifacts":                   "jianmu artifacts",
+	"GET /api/library/native":              "jianmu library native",
+	"POST /api/artifacts/delete":           "jianmu artifacts delete",
+	"POST /api/artifacts/share":            "jianmu artifacts share",
+	"POST /api/artifacts/unshare":          "jianmu artifacts unshare",
+	"POST /api/artifacts/owner-link":       "jianmu artifacts open-shared",
 	"GET /api/davsync":                     "jianmu webdav",
 	"POST /api/backup/export":              "jianmu backup",
 	"POST /api/backup/import":              "jianmu restore",
@@ -380,6 +386,7 @@ var notYet = map[string]string{
 	"GET /api/library/market/servers":            L,  // library.go
 	"GET /api/library/market/skills":             L,  // library.go
 	"GET /api/library/market/pi":                 L,  // library.go
+	"GET /api/library/market/claude":             L,  // library.go
 	"GET /api/library/mcp-signin/{id}":           L,  // library.go
 	"GET /api/library/pi":                        L,  // library.go
 	"GET /api/library/rtk":                       L,  // library.go
@@ -406,6 +413,8 @@ var notYet = map[string]string{
 	"POST /api/library/skills/check":             L,  // library.go
 	"POST /api/library/skills/probe":             L,  // library.go
 	"POST /api/library/plugins/probe":            L,  // library.go
+	"POST /api/library/subagents/probe":          L,  // library.go
+	"POST /api/library/subagents/import":         L,  // library.go
 	"GET /api/memory":                            L,  // memory.go
 	"POST /api/memory":                           L,  // memory.go
 	"POST /api/memory/digest":                    L,  // memory.go
@@ -418,6 +427,8 @@ var notYet = map[string]string{
 	"POST /api/memory/promote":                   L,  // memory.go
 	"POST /api/memory/skill":                     L,  // memory.go
 	"POST /api/memory/decline":                   L,  // memory.go
+	"GET /api/memory/claudemem":                  L,  // memory_claudemem.go
+	"POST /api/memory/claudemem":                 L,  // memory_claudemem.go
 	"POST /api/memory/dream":                     L,  // memory_distill.go
 	"POST /api/memory/dream/run":                 L,  // memory_distill.go
 	"POST /api/memory/dream/undo":                L,  // memory_distill.go
@@ -478,56 +489,57 @@ var notYet = map[string]string{
 	"GET /api/speeds":                            U,  // sessions_manage.go: the Sessions row's speed curve
 	"GET /api/sessions/manage":                   U,  // sessions_manage.go
 	"GET /api/sessions/search":                   U,  // sessions_manage.go
-	"POST /api/sessions/codex-provider":          U,  // sessions_manage.go
-	"POST /api/sessions/delete":                  U,  // sessions_manage.go
-	"POST /api/sessions/purge":                   U,  // sessions_manage.go
-	"POST /api/sessions/recording":               U,  // sessions_manage.go
-	"POST /api/sessions/relocate-claude":         U,  // sessions_manage.go
-	"POST /api/sessions/restore":                 U,  // sessions_manage.go
-	"GET /api/sessions/markdown":                 U,  // sessions.go
-	"GET /api/sessions/one":                      U,  // sessions.go
-	"GET /api/sessions/overview":                 U,  // sessions.go
-	"GET /api/sessions/progress":                 U,  // sessions.go
-	"GET /api/sessions/stats":                    U,  // sessions.go
-	"GET /api/sessions/transcript":               U,  // sessions.go
-	"POST /api/agents/open":                      W,  // sessions.go
-	"POST /api/sessions/carry":                   U,  // sessions.go
-	"POST /api/sessions/export":                  U,  // sessions.go
-	"POST /api/sessions/terminal":                W,  // sessions.go
-	"GET /api/model-loads":                       U,  // speeds.go
-	"GET /api/model-speeds":                      U,  // speeds.go
-	"GET /api/gateway/held/{name}":               U,  // trace.go
-	"GET /api/gateway/history":                   U,  // trace.go
-	"GET /api/gateway/route":                     U,  // trace.go
-	"GET /api/gateway/trace":                     U,  // trace.go
-	"GET /api/gateway/recent":                    U,  // metadata-only GUI refresh; trace.go
-	"POST /api/gateway/session-titles":           U,  // trace.go
-	"POST /api/gateway/unrest":                   U,  // trace.go
-	"GET /api/tune":                              U,  // tune.go
-	"POST /api/tune/apply":                       U,  // tune.go
-	"POST /api/tune/undo":                        U,  // tune.go
-	"POST /api/uninstall/finish":                 A,  // uninstall.go
-	"GET /api/usage/deleted/into":                U,  // usage.go
-	"GET /api/usage/heatmap":                     U,  // usage.go
-	"GET /api/usage/quotas/history/holds":        U,  // usage.go
-	"GET /api/usage/requests":                    U,  // usage.go
-	"GET /api/usage/requests/content":            U,  // usage.go
-	"GET /api/usage/traffic":                     U,  // usage.go: the live rate
-	"POST /api/usage/checkin-account":            U,  // usage.go: one account now; `jianmu accounts checkin` does every account
-	"POST /api/usage/clear":                      U,  // usage.go
-	"POST /api/usage/codex-reset":                U,  // usage.go
-	"POST /api/usage/deleted":                    U,  // usage.go
-	"POST /api/usage/minimax-checkin":            U,  // usage.go
-	"POST /api/usage/plugin-checkin":             U,  // usage.go
-	"POST /api/usage/qoder-checkin":              U,  // usage.go
-	"POST /api/usage/quotas/refresh":             U,  // usage.go
-	"POST /api/usage/requests/export":            U,  // usage.go
-	"POST /api/usage/trae-checkin":               U,  // usage.go
-	"GET /api/update/notes":                      W,  // update.go
-	"POST /api/update/using":                     W,  // update.go
-	"GET /api/whatsnew":                          W,  // whatsnew.go
-	"POST /api/whatsnew/seen":                    W,  // whatsnew.go
-	"POST /api/whatsnew/today":                   W,  // whatsnew.go
+	"GET /api/sessions/said":                     "jianmu sessions search",
+	"POST /api/sessions/codex-provider":          U, // sessions_manage.go
+	"POST /api/sessions/delete":                  U, // sessions_manage.go
+	"POST /api/sessions/purge":                   U, // sessions_manage.go
+	"POST /api/sessions/recording":               U, // sessions_manage.go
+	"POST /api/sessions/relocate-claude":         U, // sessions_manage.go
+	"POST /api/sessions/restore":                 U, // sessions_manage.go
+	"GET /api/sessions/markdown":                 U, // sessions.go
+	"GET /api/sessions/one":                      U, // sessions.go
+	"GET /api/sessions/overview":                 U, // sessions.go
+	"GET /api/sessions/progress":                 U, // sessions.go
+	"GET /api/sessions/stats":                    U, // sessions.go
+	"GET /api/sessions/transcript":               U, // sessions.go
+	"POST /api/agents/open":                      W, // sessions.go
+	"POST /api/sessions/carry":                   U, // sessions.go
+	"POST /api/sessions/export":                  U, // sessions.go
+	"POST /api/sessions/terminal":                W, // sessions.go
+	"GET /api/model-loads":                       U, // speeds.go
+	"GET /api/model-speeds":                      U, // speeds.go
+	"GET /api/gateway/held/{name}":               U, // trace.go
+	"GET /api/gateway/history":                   U, // trace.go
+	"GET /api/gateway/route":                     U, // trace.go
+	"GET /api/gateway/trace":                     U, // trace.go
+	"GET /api/gateway/recent":                    U, // metadata-only GUI refresh; trace.go
+	"POST /api/gateway/session-titles":           U, // trace.go
+	"POST /api/gateway/unrest":                   U, // trace.go
+	"GET /api/tune":                              U, // tune.go
+	"POST /api/tune/apply":                       U, // tune.go
+	"POST /api/tune/undo":                        U, // tune.go
+	"POST /api/uninstall/finish":                 A, // uninstall.go
+	"GET /api/usage/deleted/into":                U, // usage.go
+	"GET /api/usage/heatmap":                     U, // usage.go
+	"GET /api/usage/quotas/history/holds":        U, // usage.go
+	"GET /api/usage/requests":                    U, // usage.go
+	"GET /api/usage/requests/content":            U, // usage.go
+	"GET /api/usage/traffic":                     U, // usage.go: the live rate
+	"POST /api/usage/checkin-account":            U, // usage.go: one account now; `jianmu accounts checkin` does every account
+	"POST /api/usage/clear":                      U, // usage.go
+	"POST /api/usage/codex-reset":                U, // usage.go
+	"POST /api/usage/deleted":                    U, // usage.go
+	"POST /api/usage/minimax-checkin":            U, // usage.go
+	"POST /api/usage/plugin-checkin":             U, // usage.go
+	"POST /api/usage/qoder-checkin":              U, // usage.go
+	"POST /api/usage/quotas/refresh":             U, // usage.go
+	"POST /api/usage/requests/export":            U, // usage.go
+	"POST /api/usage/trae-checkin":               U, // usage.go
+	"GET /api/update/notes":                      W, // update.go
+	"POST /api/update/using":                     W, // update.go
+	"GET /api/whatsnew":                          W, // whatsnew.go
+	"POST /api/whatsnew/seen":                    W, // whatsnew.go
+	"POST /api/whatsnew/today":                   W, // whatsnew.go
 }
 
 // guiRoutes are the /api routes internal/gui serves, as "METHOD /path".

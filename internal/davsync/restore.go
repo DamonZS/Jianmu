@@ -232,6 +232,7 @@ func Upload(ctx context.Context) error {
 		own := withHere(st.Own, st.Here)
 		st.Local, st.Remote, st.Sum, st.Server = hashesOwn(local, own), hashesOwn(b, own), sum(sealed), v
 		st.Blind = nil // it replaced what wasn't a backup: nothing to merge again
+		st.ended(ctx, d)
 		remember(sealed)
 		st.Last, st.Error, st.File = time.Now(), "", nil
 		saveState(st)

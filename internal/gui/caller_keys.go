@@ -21,8 +21,9 @@ import (
 // in the order of its limits.
 type keyRow struct {
 	access.Key
-	Used    *budget.Status  `json:"used,omitempty"`
-	UsedAll []budget.Status `json:"usedAll,omitempty"`
+	Used    *budget.Status   `json:"used,omitempty"`
+	UsedAll []budget.Status  `json:"usedAll,omitempty"`
+	Spend   *budget.Spending `json:"spend,omitempty"`
 }
 
 // keyModelJSON is a model a gateway key may be held to, as its picker
@@ -54,9 +55,9 @@ type keyMCPJSON struct {
 func withLimits(keys []access.Key) []keyRow {
 	now := time.Now()
 	out := make([]keyRow, 0, len(keys))
-	all := budget.AllOf(keys, now)
+	all, spend := budget.AllWithSpend(keys, now)
 	for i, k := range keys {
-		row := keyRow{Key: k, UsedAll: all[i]}
+		row := keyRow{Key: k, UsedAll: all[i], Spend: &spend[i]}
 		if len(row.UsedAll) > 0 {
 			row.Used = &row.UsedAll[0]
 		}

@@ -536,6 +536,24 @@ var FreeFirst = Strategy{ByFree: true, Order: func(_ string, seats []Seat) []int
 // next free one, and a paid one only once no free one has quota left.
 // Rests and failover are as for every routing.
 var FreeExpiring = Strategy{ByFree: true, ByPlan: true, Order: func(pool string, seats []Seat) []int {
+	return freeAhead(pool, seats, Smart.Order)
+}}
+
+var FreeCheapest = Strategy{ByFree: true, ByPlan: true, ByPrice: true, Order: func(pool string, seats []Seat) []int {
+	return freeAhead(pool, seats, func(_ string, paid []Seat) []int {
+		indexes := identity(len(paid))
+		sort.SliceStable(indexes, func(first, second int) bool {
+			left, right := paid[indexes[first]], paid[indexes[second]]
+			if order := cheaper(left, right); order != 0 {
+				return order < 0
+			}
+			return soonerLost(left, right) < 0
+		})
+		return indexes
+	})
+}}
+
+func freeAhead(pool string, seats []Seat, orderPaid func(string, []Seat) []int) []int {
 	var free, paid, spent []int
 	for i, s := range seats {
 		switch {
@@ -548,21 +566,14 @@ var FreeExpiring = Strategy{ByFree: true, ByPlan: true, Order: func(pool string,
 		}
 	}
 	sort.SliceStable(free, func(i, j int) bool {
-		x, y := Expires(seats[free[i]]).Truncate(time.Hour), Expires(seats[free[j]]).Truncate(time.Hour)
-		if x.Equal(y) {
-			return false
-		}
-		if x.IsZero() || y.IsZero() {
-			return y.IsZero()
-		}
-		return x.Before(y)
+		return soonerLost(seats[free[i]], seats[free[j]]) < 0
 	})
 	if len(paid) > 1 {
 		sub := make([]Seat, len(paid))
 		for k, i := range paid {
 			sub[k] = seats[i]
 		}
-		by := Smart.Order(pool, sub)
+		by := orderPaid(pool, sub)
 		ordered := make([]int, len(paid))
 		for k, i := range by {
 			ordered[k] = paid[i]
@@ -571,7 +582,20 @@ var FreeExpiring = Strategy{ByFree: true, ByPlan: true, Order: func(pool string,
 	}
 	sort.SliceStable(spent, func(i, j int) bool { return spentBefore(seats[spent[i]], seats[spent[j]]) })
 	return append(append(free, paid...), spent...)
-}}
+}
+
+func soonerLost(left, right Seat) int {
+	first, second := Expires(left).Truncate(time.Hour), Expires(right).Truncate(time.Hour)
+	switch {
+	case first.Equal(second):
+		return 0
+	case first.IsZero():
+		return 1
+	case second.IsZero():
+		return -1
+	}
+	return first.Compare(second)
+}
 
 // Expires is when the soonest of what a seat has left is lost: the first
 // of its windows' renewals (Soon) and its credits' lapse (Lapse), zero
@@ -603,20 +627,27 @@ func Expires(s Seat) time.Time {
 var Cheapest = Strategy{ByPrice: true, Order: func(_ string, seats []Seat) []int {
 	idx := identity(len(seats))
 	sort.SliceStable(idx, func(a, b int) bool {
-		sa, sb := seats[idx[a]], seats[idx[b]]
-		if sa.Priced != sb.Priced {
-			return sa.Priced
-		}
-		if !sa.Priced {
-			return false
-		}
-		if !sameCost(sa.Cost, sb.Cost) {
-			return sa.Cost < sb.Cost
-		}
-		return !sameCost(sa.CacheCost, sb.CacheCost) && sa.CacheCost < sb.CacheCost
+		return cheaper(seats[idx[a]], seats[idx[b]]) < 0
 	})
 	return idx
 }}
+
+func cheaper(left, right Seat) int {
+	switch {
+	case left.Priced != right.Priced:
+		if left.Priced {
+			return -1
+		}
+		return 1
+	case !left.Priced:
+		return 0
+	case !sameCost(left.Cost, right.Cost):
+		return cmp.Compare(left.Cost, right.Cost)
+	case !sameCost(left.CacheCost, right.CacheCost):
+		return cmp.Compare(left.CacheCost, right.CacheCost)
+	}
+	return 0
+}
 
 // sameCost: two prices within a millionth of each other, or of a cent a
 // million tokens, are the same price.
@@ -641,4 +672,5 @@ var Builtin = map[string]Strategy{
 	provider.Cheapest:     Cheapest,
 	provider.Drain:        Drain,
 	provider.FreeExpiring: FreeExpiring,
+	provider.FreeCheapest: FreeCheapest,
 }

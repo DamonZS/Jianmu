@@ -33,6 +33,12 @@ type Bundle struct {
 	// carried, which knew nothing of this computer's: Put keeps them. Collect
 	// always sets it, empty too, so taking the last one out is carried.
 	Subagents *[]*Subagent `json:"subagents,omitempty"`
+	// Commands are nil in a bundle from a jianmu before slash commands,
+	// as Subagents are: Put keeps this computer's.
+	Commands *[]*Command `json:"commands,omitempty"`
+	// Rules are nil in a bundle from a jianmu before rules, as Subagents
+	// are: Put keeps this computer's.
+	Rules *[]*Rule `json:"rules,omitempty"`
 	// Hooks are nil in a bundle from a jianmu before they were carried,
 	// as Subagents are: Put keeps this computer's. Applied.Hooks, the
 	// entries jianmu wrote into each agent here, stays out.
@@ -124,9 +130,26 @@ func Collect() (*Bundle, error) {
 		c := *s
 		c.Skills, c.MCP = slices.Sorted(slices.Values(s.Skills)), slices.Sorted(slices.Values(s.MCP))
 		c.Agents = orNone(slices.Sorted(slices.Values(s.Agents)))
+		c.From = s.From.clone()
+		c.File, c.FileHash = "", "" // this computer's
 		subs = append(subs, &c)
 	}
 	b.Subagents = &subs
+	cmds := []*Command{}
+	for _, c := range sorted(l.Commands, func(c *Command) string { return c.Name }) {
+		x := *c
+		x.Agents = orNone(slices.Sorted(slices.Values(c.Agents)))
+		cmds = append(cmds, &x)
+	}
+	b.Commands = &cmds
+	rules := []*Rule{}
+	for _, r := range sorted(l.Rules, func(r *Rule) string { return r.Name }) {
+		x := *r
+		x.Paths = slices.Clone(r.Paths)
+		x.Agents = orNone(slices.Sorted(slices.Values(r.Agents)))
+		rules = append(rules, &x)
+	}
+	b.Rules = &rules
 	hooks := []*Hook{}
 	for _, h := range sorted(l.Hooks, func(h *Hook) string { return h.Name }) {
 		c := *h
@@ -289,6 +312,38 @@ func (b *Bundle) check() error {
 				return fmt.Errorf("the subagent %s twice", s.Name)
 			}
 			seen[s.Name] = true
+		}
+	}
+	if b.Commands != nil {
+		seen := map[string]bool{}
+		for _, c := range *b.Commands {
+			if c == nil {
+				return fmt.Errorf("an empty slash command")
+			}
+			// the agents are left as they come, as a subagent's are
+			if !commandNameRe.MatchString(c.Name) {
+				return fmt.Errorf("the slash command name %q", c.Name)
+			}
+			if seen[c.Name] {
+				return fmt.Errorf("the slash command %s twice", c.Name)
+			}
+			seen[c.Name] = true
+		}
+	}
+	if b.Rules != nil {
+		seen := map[string]bool{}
+		for _, r := range *b.Rules {
+			if r == nil {
+				return fmt.Errorf("an empty rule")
+			}
+			// the agents are left as they come, as a subagent's are
+			if !commandNameRe.MatchString(r.Name) {
+				return fmt.Errorf("the rule name %q", r.Name)
+			}
+			if seen[r.Name] {
+				return fmt.Errorf("the rule %s twice", r.Name)
+			}
+			seen[r.Name] = true
 		}
 	}
 	if b.Env != nil {
@@ -594,9 +649,40 @@ func Put(b *Bundle) (*Result, error) {
 			for _, s := range *b.Subagents {
 				c := *s
 				c.Skills, c.MCP, c.Agents = slices.Clone(s.Skills), slices.Clone(s.MCP), slices.Clone(orNone(s.Agents))
+				c.From = s.From.clone()
+				// the file it is kept in here stays this computer's
+				c.File, c.FileHash = "", ""
+				if here := l.subagent(s.Name); here != nil {
+					c.File, c.FileHash = here.File, here.FileHash
+				}
 				subs = append(subs, &c)
 			}
+			for _, s := range l.Subagents {
+				if !slices.ContainsFunc(subs, func(c *Subagent) bool { return c.Name == s.Name }) {
+					dropSubagentFile(s)
+				}
+			}
 			l.Subagents = subs
+		}
+		// slash commands the same way: Applied.Commands decides
+		if b.Commands != nil {
+			cmds := []*Command{}
+			for _, c := range *b.Commands {
+				x := *c
+				x.Agents = slices.Clone(orNone(c.Agents))
+				cmds = append(cmds, &x)
+			}
+			l.Commands = cmds
+		}
+		// rules the same way: Applied.Rules decides
+		if b.Rules != nil {
+			rules := []*Rule{}
+			for _, r := range *b.Rules {
+				x := *r
+				x.Paths, x.Agents = slices.Clone(r.Paths), slices.Clone(orNone(r.Agents))
+				rules = append(rules, &x)
+			}
+			l.Rules = rules
 		}
 		// the same for hooks: Applied.Hooks decides, entry by entry,
 		// what jianmu takes out of each agent's file here

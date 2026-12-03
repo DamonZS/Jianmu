@@ -148,6 +148,8 @@ func Send(ctx context.Context, version, what string, now time.Time) error {
 
 // installID is this computer's id, made up the first time: random, tied to
 // nothing about it or the user.
+func InstallID() (string, error) { return installID() }
+
 func installID() (string, error) {
 	p := filepath.Join(settings.Dir(), "install-id")
 	if b, err := os.ReadFile(p); err == nil {

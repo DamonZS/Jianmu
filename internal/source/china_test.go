@@ -58,6 +58,16 @@ func TestChinaFirst(t *testing.T) {
 }
 
 func TestChinaComesFirst(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/.claude-plugin/marketplace.json":     "https://cdn.jsdelivr.net/gh/anthropics/claude-plugins-official@main/.claude-plugin/marketplace.json",
+		"https://raw.githubusercontent.com/anthropics/claude-plugins-official/main":                                     "",
+		"https://raw.githubusercontent.com/anthropics/claude-plugins-official/main/.claude-plugin/marketplace.json?t=1": "",
+		"https://raw.githubusercontent.com/anthropics/claude-code/main/.claude-plugin/marketplace.json":                 "",
+	} {
+		if got := chinaFirst(raw); got != want {
+			t.Errorf("chinaFirst(%s) = %q, want %q", raw, got, want)
+		}
+	}
 	t.Setenv("JIANMU_MIRRORS", "")
 	raw := "https://registry.npmjs.org/pkg"
 	if got := URLs(raw); len(got) != 1 {

@@ -6,6 +6,7 @@ package usageapi
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"net/url"
 	"os"
@@ -346,26 +347,22 @@ type Merged struct {
 // LedgerPage is one page of the ledger: limit rows (100 when none is
 // given, 500 at most) from offset.
 func LedgerPage(p usage.Period, f usage.Filter, offset, limit int) Ledger {
-	l := usage.QueryPage(p, f, offset, limit)
+	return ledgerOf(p, f, offset, usage.QueryPage(p, f, offset, limit))
+}
+
+func LedgerPageContext(ctx context.Context, p usage.Period, f usage.Filter, offset, limit int) (Ledger, error) {
+	page, err := usage.QueryPageContext(ctx, p, f, offset, limit)
+	if err != nil {
+		return Ledger{}, err
+	}
+	return ledgerOf(p, f, offset, page), nil
+}
+
+func ledgerOf(p usage.Period, f usage.Filter, offset int, l usage.RequestPage) Ledger {
 	offset = max(0, min(offset, l.Total))
 	page := l.Rows
-	agents := clients()
-	all := provider.All()
-	which := providerFaces(all)
-	access := map[string]string{}
-	for _, pr := range all {
-		if pr.Account != nil {
-			access[pr.ID] = "subscription"
-		} else if pr.Key != "" {
-			access[pr.ID] = "api"
-		}
-	}
-	who := func(id string) Named {
-		if a := agents[id]; a != nil {
-			return Named{ID: id, Name: a.Name, Icon: a.Icon}
-		}
-		return Named{ID: id, Name: id, Icon: "generic"}
-	}
+	names := newNamer()
+	which, who, pub := names.which, names.who, names.pub
 	out := Ledger{Period: p, Rows: make([]Row, 0, len(page)), Offset: offset, Total: l.Total, Totals: l.Sum, Agents: []Named{}, Providers: []Named{}, Accounts: []Account{}}
 	out.Through, out.Direct, out.Reported = l.Through, l.Direct, l.Reported
 	out.Bucket, out.Series = l.Bucket, l.Series
@@ -377,31 +374,8 @@ func LedgerPage(p usage.Period, f usage.Filter, offset, limit int) Ledger {
 	for _, g := range out.CallerKeys {
 		callerLabels[g.CallerKeyID] = g.Name
 	}
-	// a group jianmu found is named as agents pick it, auto/<model>; the
-	// ledger keeps group/auto-<slug> (provider.CanonicalRef)
-	pub := provider.PublicRefs()
 	for _, r := range page {
-		a := who(r.Agent)
-		lr := Row{Row: r, AgentName: a.Name, Icon: a.Icon, ProviderName: which(r.Provider).Name, Canceled: r.Canceled()}
-		if pub != nil {
-			lr.Model, lr.Requested = pub(r.Model), pub(r.Requested)
-		}
-		if r.Source != "log" && r.Source != usage.SourceReported {
-			lr.Access = access[r.Provider]
-		}
-		if r.Priced && r.OwnCost == nil {
-			if model := provider.PricedNameFor(r.Provider, r.Model); model != r.Model {
-				lr.PricingModel = model
-			}
-		}
-		lr.CallerKeyLabel = callerLabels[r.CallerKeyID]
-		if r.Computer != "" {
-			lr.ComputerName = l.Names[r.Computer]
-			if lr.ComputerName == "" {
-				lr.ComputerName = r.Computer
-			}
-		}
-		out.Rows = append(out.Rows, lr)
+		out.Rows = append(out.Rows, names.row(r, callerLabels, l.Names))
 	}
 	for _, id := range l.Agents {
 		out.Agents = append(out.Agents, who(id))

@@ -35,6 +35,12 @@ type Library struct {
 	// Subagents are agents of their own the agents ticked for each can
 	// hand a task to (subagents.go, #2283)
 	Subagents []*Subagent `json:"subagents,omitempty"`
+	// Commands are slash commands the agents ticked for each are given
+	// (commands.go)
+	Commands []*Command `json:"commands,omitempty"`
+	// Rules are files of guidance given to the agents ticked for each,
+	// in their own folder of rules (rules.go)
+	Rules []*Rule `json:"rules,omitempty"`
 	// Plugins are the Claude Code plugins kept as one item each: its
 	// skills, servers, hooks and subagents are the items above marked
 	// with its name (plugin.go)
@@ -79,6 +85,9 @@ type Library struct {
 	// router was given a server, for one the user removed not to come
 	// back (bridge_mcp.go)
 	BridgesOffered []string `json:"bridgesOffered,omitempty"`
+	// ArtifactsOffered is set once Jianmu Artifacts was given to the agents,
+	// for a user who removed it not to see it come back (artifacts.go)
+	ArtifactsOffered bool `json:"artifactsOffered,omitempty"`
 	// BridgesOn are the Remote jianmus (provider ids) the user asked to
 	// give their router a server, in the editor's switch (bridge_mcp.go)
 	BridgesOn []string `json:"bridgesOn,omitempty"`
@@ -156,6 +165,12 @@ type Applied struct {
 	// Subagents are the files jianmu wrote for the subagents, each with
 	// the hash of what it wrote: one changed since is the user's
 	Subagents []SubagentFile `json:"subagents,omitempty"`
+	// Commands are the files jianmu wrote for the slash commands, kept as
+	// Subagents are
+	Commands []SubagentFile `json:"commands,omitempty"`
+	// Rules are the files jianmu wrote for the rules, kept as Subagents
+	// are
+	Rules []SubagentFile `json:"rules,omitempty"`
 	// Startup is, for each server, the startup timeout jianmu wrote in its
 	// entry (Codex's startup_timeout_sec): one there other than this is
 	// the user's
@@ -179,7 +194,7 @@ type Applied struct {
 func (a *Applied) empty() bool {
 	return !a.Instructions && a.InstrHash == "" && len(a.MCP) == 0 && len(a.Skills) == 0 &&
 		len(a.ToolsOff) == 0 && len(a.ToolRules) == 0 && len(a.Hooks) == 0 && len(a.Env) == 0 &&
-		len(a.Subagents) == 0 && len(a.Startup) == 0 && len(a.Picked) == 0 && !a.Router && len(a.RouterRules) == 0
+		len(a.Subagents) == 0 && len(a.Commands) == 0 && len(a.Rules) == 0 && len(a.Startup) == 0 && len(a.Picked) == 0 && !a.Router && len(a.RouterRules) == 0
 }
 
 var mu lock // one change at a time, from the page or the CLI's process
@@ -240,6 +255,14 @@ func (l *Library) save() error {
 	sort.Slice(l.Subagents, func(i, j int) bool { return l.Subagents[i].Name < l.Subagents[j].Name })
 	for _, s := range l.Subagents {
 		s.Agents = orNone(s.Agents)
+	}
+	sort.Slice(l.Commands, func(i, j int) bool { return l.Commands[i].Name < l.Commands[j].Name })
+	for _, c := range l.Commands {
+		c.Agents = orNone(c.Agents)
+	}
+	sort.Slice(l.Rules, func(i, j int) bool { return l.Rules[i].Name < l.Rules[j].Name })
+	for _, r := range l.Rules {
+		r.Agents = orNone(r.Agents)
 	}
 	// an entry with nothing in it is no record of what jianmu wrote, and
 	// is not kept: a sync that only looked at an agent used to leave one
@@ -358,6 +381,8 @@ func changeLocked(f func(l *Library) error) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	// what a subagent's file says first, for f to change that
+	l.followSubagentFiles()
 	if err := f(l); err != nil {
 		return nil, err
 	}
@@ -366,6 +391,7 @@ func changeLocked(f func(l *Library) error) (*Result, error) {
 	if err := l.save(); err != nil {
 		return nil, err
 	}
+	l.writeSubagentFiles()
 	res := l.sync()
 	return res, l.save()
 }

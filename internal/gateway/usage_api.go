@@ -1,11 +1,13 @@
 package gateway
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/DamonZS/Jianmu/internal/access"
 	"github.com/DamonZS/Jianmu/internal/provider"
+	"github.com/DamonZS/Jianmu/internal/usage"
 	"github.com/DamonZS/Jianmu/internal/usageapi"
 )
 
@@ -79,6 +81,38 @@ func (s *Server) usageRequests(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	f := usageapi.FilterOf(q)
 	who := access.Caller(r.Context())
+	if q.Has("cursor") {
+		key := ""
+		if heldKey(who) {
+			key, f.CallerKey = who.KeyID, who.KeyID
+		}
+		out, err := usageapi.FeedContext(r.Context(), q.Get("cursor"), f, limit, key)
+		if err != nil {
+			if r.Context().Err() != nil {
+				return
+			}
+			var cursorErr *usage.FeedError
+			switch {
+			case errors.Is(err, usage.ErrQueryBusy):
+				w.Header().Set("Retry-After", "1")
+				writeError(w, provider.Chat, http.StatusServiceUnavailable, err.Error())
+			case errors.As(err, &cursorErr):
+				status := http.StatusBadRequest
+				if cursorErr.Code == "cursor_reset" || cursorErr.Code == "cursor_expired" {
+					status = http.StatusGone
+				}
+				writeJSON(w, status, map[string]any{"error": map[string]string{"message": cursorErr.Message, "type": "invalid_request_error", "code": cursorErr.Code}})
+			default:
+				writeError(w, provider.Chat, http.StatusInternalServerError, "jianmu's usage feed could not be kept")
+			}
+			return
+		}
+		for i := range out.Rows {
+			out.Rows[i].ClientIP = ""
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
 	if !heldKey(who) {
 		writeJSON(w, 200, withoutClientIPs(usageapi.LedgerPage(usageapi.PeriodOf(q.Get("period")), f, offset, limit)))
 		return

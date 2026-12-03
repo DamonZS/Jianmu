@@ -316,6 +316,50 @@ func All(k access.Key, now time.Time) []Status {
 // after them. The gateway's own count (sumsFor) is the one a limit is
 // held by, and still reads the file on its own.
 func AllOf(keys []access.Key, now time.Time) [][]Status {
+	lists := make([][]*access.Limit, len(keys))
+	for i, k := range keys {
+		lists[i] = k.Limits()
+	}
+	return statusesOf(keys, lists, now)
+}
+
+type Spend struct {
+	Calls    int     `json:"calls"`
+	Tokens   int64   `json:"tokens"`
+	Cost     float64 `json:"cost"`
+	Unpriced int     `json:"unpriced,omitempty"`
+}
+
+type Spending struct {
+	Today Spend `json:"today"`
+	Month Spend `json:"month"`
+	Total Spend `json:"total"`
+}
+
+var spendWindows = []*access.Limit{{Period: "day"}, {Period: "month"}, {Period: "total"}}
+
+func AllWithSpend(keys []access.Key, now time.Time) ([][]Status, []Spending) {
+	lists := make([][]*access.Limit, len(keys))
+	for i, k := range keys {
+		lists[i] = append(k.Limits(), spendWindows...)
+	}
+	all := statusesOf(keys, lists, now)
+	spend := make([]Spending, len(keys))
+	of := func(st Status) Spend {
+		return Spend{Calls: st.Calls, Tokens: st.Tokens, Cost: st.Cost, Unpriced: st.Unpriced}
+	}
+	for i := range all {
+		n := len(all[i]) - len(spendWindows)
+		w := all[i][n:]
+		spend[i] = Spending{Today: of(w[0]), Month: of(w[1]), Total: of(w[2])}
+		if all[i] = all[i][:n:n]; n == 0 {
+			all[i] = nil
+		}
+	}
+	return all, spend
+}
+
+func statusesOf(keys []access.Key, lists [][]*access.Limit, now time.Time) [][]Status {
 	type want struct {
 		w      window
 		prefix sums // the full blocks' rows
@@ -328,7 +372,7 @@ func AllOf(keys []access.Key, now time.Time) [][]Status {
 	var all []*want
 	for i, k := range keys {
 		seen := map[window]*want{}
-		for _, l := range k.Limits() {
+		for _, l := range lists[i] {
 			start, _ := l.Window(now)
 			w := window{slot(k.ID), start.Unix(), l.Scope()}
 			x := seen[w]
@@ -353,6 +397,7 @@ func AllOf(keys []access.Key, now time.Time) [][]Status {
 			wants[i] = append(wants[i], x)
 		}
 	}
+	keep := max(1024, 2*len(all))
 	if len(all) > 0 {
 		cost := usage.NewCoster()
 		// the windows that stopped at the same place read together
@@ -373,10 +418,14 @@ func AllOf(keys []access.Key, now time.Time) [][]Status {
 					since = x.prefix.start
 				}
 			}
-			ofGroup := map[string][]*want{}
+			inGroup := make(map[*want]bool, len(group))
 			for _, x := range group {
-				for id, ws := range byKey {
-					if slices.Contains(ws, x) {
+				inGroup[x] = true
+			}
+			ofGroup := map[string][]*want{}
+			for id, ws := range byKey {
+				for _, x := range ws {
+					if inGroup[x] {
 						ofGroup[id] = append(ofGroup[id], x)
 					}
 				}
@@ -425,7 +474,7 @@ func AllOf(keys []access.Key, now time.Time) [][]Status {
 					x.total = &c
 				}
 				kept.Lock()
-				if len(kept.of) > 1024 {
+				if len(kept.of) > keep {
 					clear(kept.of)
 				}
 				kept.of[x.w] = keptSums{prefix: x.prefix, cur: next}
@@ -436,7 +485,7 @@ func AllOf(keys []access.Key, now time.Time) [][]Status {
 	state.Lock()
 	defer state.Unlock()
 	for i, k := range keys {
-		for j, l := range k.Limits() {
+		for j, l := range lists[i] {
 			x := wants[i][j]
 			_, reset := l.Window(now)
 			out[i] = append(out[i], status(k.ID, l, x.total, state.held[x.w], reset))

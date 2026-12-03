@@ -62,6 +62,7 @@ function serve(lang, requests, about) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" } });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
+    if (url.pathname === "/api/library/native") return json([]);
     if (url.pathname === "/api/library") return json({
       dir: "/Users/tester/.jianmu/library", backups: "/Users/tester/.jianmu/backups", home: "/Users/tester",
       agents: [{ id: "claude", name: "Claude Code", icon: "claudecode-color", skills: "/Users/tester/.claude/skills", mcp: "/Users/tester/.claude.json" }],

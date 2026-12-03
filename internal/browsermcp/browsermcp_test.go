@@ -199,6 +199,7 @@ func TestImageFromLeavesTheRest(t *testing.T) {
 	for _, line := range []string{
 		`{"jsonrpc":"2.0","id":"x-1","method":"tools/call","params":{"name":"analyze_image","arguments":{"image":` + string(absJSON) + `}}}`,
 		call("analyze_image", "~/a.png"),
+		call("analyze_image", "/shots/a.png"),
 		call("analyze_image", "https://example.com/a.png"),
 		call("analyze_image", "data:image/png;base64,aGVsbG8="),
 		call("analyze_image", "file:///a.png"),
@@ -283,6 +284,32 @@ func TestMemoryBridgeSendsFolderAndClient(t *testing.T) {
 	}
 	if n := strings.Count(strings.TrimSpace(out.String()), "\n") + 1; n != 2 {
 		t.Fatalf("out: %q", out.String())
+	}
+}
+
+func TestArtifactsBridgeSendsFolderAndClient(t *testing.T) {
+	var mu sync.Mutex
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != gateway.ArtifactsMCPPath || r.Header.Get(gateway.MemoryCwdHeader) != "/work/pages" || r.Header.Get(gateway.MemoryClientHeader) != "codex" {
+			t.Errorf("artifact bridge: %s %v", r.URL.Path, r.Header)
+		}
+		var message struct{ ID json.RawMessage }
+		json.NewDecoder(r.Body).Decode(&message)
+		mu.Lock()
+		requests++
+		mu.Unlock()
+		json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": message.ID, "result": map[string]any{}})
+	}))
+	defer srv.Close()
+	input := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"codex"}}}` + "\n" +
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_artifacts"}}` + "\n")
+	var output bytes.Buffer
+	if err := serveArtifacts(input, &output, srv.URL, "/work/pages"); err != nil {
+		t.Fatal(err)
+	}
+	if requests != 2 {
+		t.Fatalf("relayed %d requests", requests)
 	}
 }
 

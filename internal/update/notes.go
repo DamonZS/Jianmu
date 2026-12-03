@@ -149,32 +149,39 @@ func withLang(feed, lang string) string {
 // often, and a long-unopened one would have pages of them.
 const MaxNotes = 40
 
-// StableMaxNotes is MaxNotes on the Stable channel, where an update is a
-// week of releases and its notes are read as one list (ssharpcc on X):
+// StableMaxNotes is MaxNotes on the Stable and Daily channels, where an
+// update spans several releases and its notes are read as one list:
 // every one of them, as far as the site keeps them.
 const StableMaxNotes = 1500
 
 // MostNotes is how many releases' notes are shown at most on the channel
 // Settings name.
 func MostNotes() int {
-	if Stable() {
+	if Picked() {
 		return StableMaxNotes
 	}
 	return MaxNotes
 }
 
-// Stable is whether Settings' Update channel is Stable: the update feed is
-// asked for a version a week, the newest that had been out three days as
-// the week began (Monday 00:00 UTC), or an urgent one (a security hole, a
-// ban risk, lost data) as soon as it is out. toporeduce.cn chooses it from
-// the release list (site/worker.js, "The Stable channel"); a release is
-// urgent when a line of its notes starts with "**Urgent release:**".
-func Stable() bool { return settings.Load().UpdateChannel == settings.UpdateStable }
+// Channel is the site's chosen Stable or Daily channel, or every version
+// when empty. Unknown values keep the default.
+func Channel() string {
+	switch channel := settings.Load().UpdateChannel; channel {
+	case settings.UpdateStable, settings.UpdateDaily:
+		return channel
+	}
+	return ""
+}
 
-// withChannel is feed asking for Stable's release on the Stable channel,
+func Picked() bool { return Channel() != "" }
+
+func Stable() bool { return Channel() == settings.UpdateStable }
+
+// withChannel is feed asking for the site's Stable or Daily release,
 // and feed as it is on every version.
 func withChannel(feed string) string {
-	if !Stable() {
+	channel := Channel()
+	if channel == "" {
 		return feed
 	}
 	u, err := url.Parse(feed)
@@ -182,7 +189,7 @@ func withChannel(feed string) string {
 		return feed
 	}
 	q := u.Query()
-	q.Set("channel", settings.UpdateStable)
+	q.Set("channel", channel)
 	u.RawQuery = q.Encode()
 	return u.String()
 }

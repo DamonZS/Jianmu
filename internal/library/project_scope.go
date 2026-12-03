@@ -406,7 +406,7 @@ func (l *Library) syncSkillsOff(p *Project, fail func(what string, err error)) {
 	}
 	sort.Strings(mine)
 	p.Overrides = mine
-	if len(mine) == 0 {
+	if len(mine) == 0 && len(p.HookRecs["claude"]) == 0 {
 		p.dropMadeFile(claudeSettingsRel)
 	}
 }
@@ -449,6 +449,7 @@ func (l *Library) syncTrees(p *Project, res *Result, hubs map[string]*Server) {
 			t = &Project{Dir: d}
 		}
 		t.Copy, t.Skills, t.Servers, t.ServersOff, t.SkillsOff = p.Copy, p.Skills, p.Servers, p.ServersOff, p.SkillsOff
+		t.Instr, t.InstrAgents, t.Subagents, t.Plugins = p.Instr, p.InstrAgents, p.Subagents, p.Plugins
 		l.syncFolder(t, res, hubs)
 		trees = append(trees, t)
 	}
@@ -462,6 +463,7 @@ func (l *Library) syncTrees(p *Project, res *Result, hubs map[string]*Server) {
 		// no longer one of the repository's worktrees, or no longer the
 		// project's: what jianmu put there comes out
 		t.Skills, t.Servers, t.ServersOff, t.SkillsOff = nil, nil, nil, nil
+		t.Instr, t.InstrAgents, t.Subagents, t.Plugins = "", nil, nil, nil
 		l.syncFolder(t, res, nil)
 		if t.holds() {
 			trees = append(trees, t)
@@ -484,7 +486,20 @@ func (p *Project) tree(dir string) *Project {
 
 // holds says whether jianmu has anything of its own in the folder still.
 func (p *Project) holds() bool {
-	return len(p.Placed) > 0 || len(p.Wrote) > 0 || len(p.CodexOff) > 0 || len(p.Overrides) > 0 || len(p.MadeFiles) > 0
+	return len(p.Placed) > 0 || len(p.Wrote) > 0 || len(p.CodexOff) > 0 || len(p.Overrides) > 0 || len(p.MadeFiles) > 0 || len(p.InstrFiles) > 0 || len(p.AgentFiles) > 0 || len(p.HookRecs) > 0
+}
+
+func (p *Project) ignored() []string {
+	out := slices.Concat(p.Placed, p.MadeFiles)
+	for _, f := range p.AgentFiles {
+		out = append(out, f.Path)
+	}
+	for _, file := range p.InstrFiles {
+		if file.Made {
+			out = append(out, file.Path)
+		}
+	}
+	return out
 }
 
 // treesChanged says whether a project's repository has a worktree its
@@ -494,7 +509,7 @@ func (l *Library) treesChanged() bool {
 	for _, p := range l.Projects {
 		// a folder made a repository since (git init): its entries go
 		// into the new info/exclude
-		if len(p.Placed)+len(p.MadeFiles) > 0 {
+		if len(p.ignored()) > 0 {
 			if g, ok := gitOf(p.Dir); ok {
 				b, _ := os.ReadFile(filepath.Join(g.Common, "info", "exclude"))
 				if !strings.Contains(string(b), excludeBegin(p.Dir)) {
@@ -502,7 +517,7 @@ func (l *Library) treesChanged() bool {
 				}
 			}
 		}
-		if len(p.Skills)+len(p.Servers)+len(p.ServersOff)+len(p.SkillsOff) == 0 && len(p.Trees) == 0 {
+		if len(p.Skills)+len(p.Servers)+len(p.ServersOff)+len(p.SkillsOff)+len(p.InstrAgents)+len(p.Subagents)+len(p.Plugins) == 0 && len(p.Trees) == 0 {
 			continue
 		}
 		dirs := p.treeDirs()

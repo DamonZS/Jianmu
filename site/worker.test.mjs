@@ -787,7 +787,7 @@ test("latest: github.com's downloads failing, the files go by /dl, through GitHu
     assert.equal(res.headers.get("Cache-Control"), "public, max-age=60");
     const a = (await res.json()).assets["jianmu-linux-amd64"];
     assert.deepEqual(a, {
-      url: "https://usejianmu.ai/dl/v0.1.3/jianmu-linux-amd64",
+      url: "https://toporeduce.cn/dl/v0.1.3/jianmu-linux-amd64",
       api: "https://api.github.com/repos/DamonZS/Jianmu/releases/assets/1",
       size: 1,
       sha256: "abc",
@@ -797,7 +797,7 @@ test("latest: github.com's downloads failing, the files go by /dl, through GitHu
     const pending = [];
     const keeping = { waitUntil: (p) => void pending.push(p) };
     for (let i = 0; i < 2; i++) {
-      const dl = await worker.fetch(new Request("https://usejianmu.ai/dl/v0.1.3/jianmu-linux-amd64"), {}, keeping);
+      const dl = await worker.fetch(new Request("https://toporeduce.cn/dl/v0.1.3/jianmu-linux-amd64"), {}, keeping);
       await Promise.all(pending);
       assert.equal(dl.status, 302);
       assert.equal(dl.headers.get("Location"), "https://release-assets.githubusercontent.com/a/1?sig=1");
@@ -845,7 +845,7 @@ test("r2: the feed and /download name the site's /files for a file R2 holds, wit
   const res = await ask("/api/latest", env);
   assert.equal(res.status, 200);
   assert.deepEqual((await res.json()).assets["jianmu-linux-amd64"], {
-    url: "https://usejianmu.ai/files/v0.1.3/jianmu-linux-amd64",
+    url: "https://toporeduce.cn/files/v0.1.3/jianmu-linux-amd64",
     api: "https://api.github.com/repos/DamonZS/Jianmu/releases/assets/1",
     size: 1,
     sha256: "abc",
@@ -853,7 +853,7 @@ test("r2: the feed and /download name the site's /files for a file R2 holds, wit
   });
   const dl = await ask("/download/linux", env);
   assert.equal(dl.status, 302);
-  assert.equal(dl.headers.get("Location"), "https://usejianmu.ai/files/v0.1.3/jianmu-linux-amd64");
+  assert.equal(dl.headers.get("Location"), "https://toporeduce.cn/files/v0.1.3/jianmu-linux-amd64");
   const file = await ask("/files/v0.1.3/jianmu-linux-amd64", env);
   assert.equal(file.status, 200);
   assert.equal(await file.text(), "bytes");

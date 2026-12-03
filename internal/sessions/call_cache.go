@@ -253,6 +253,7 @@ func keepCalls(path string, st *callFile) {
 // in callFiles needs an entry here, in lineCallReaders or in
 // resumeCallReaders, or its calls are never read.
 var wholeCallReaders = map[string]func(file) (*callFile, bool){
+	"devin":        readDevinCalls,
 	"opencode":     readOpenCodeCalls,
 	"zcode":        readZCodeCalls,
 	"workbuddy":    readWorkBuddyCalls,

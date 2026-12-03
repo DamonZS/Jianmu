@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/DamonZS/Jianmu/internal/proc"
 )
 
 // A stand-in is the program a lookup finds, before an installed one of the
@@ -33,7 +35,7 @@ func TestStandInsComeBeforeTheInstalled(t *testing.T) {
 	if filepath.Dir(got) != stand {
 		t.Fatalf("codex is %s, not the stand-in in %s", got, stand)
 	}
-	if out, err := exec.Command(got).Output(); err == nil || len(out) > 0 {
+	if out, err := proc.Command(got).Output(); err == nil || len(out) > 0 {
 		t.Fatalf("the stand-in ran: %q, %v", out, err)
 	}
 }
@@ -90,7 +92,7 @@ func TestIsolateStandsInForWSL(t *testing.T) {
 	if err != nil || !within(got, home) {
 		t.Fatalf("wsl.exe is %q (%v), not a stand-in in %s", got, err, home)
 	}
-	if out, err := exec.Command(got, "-l", "-q").Output(); err == nil || len(out) > 0 {
+	if out, err := proc.Command(got, "-l", "-q").Output(); err == nil || len(out) > 0 {
 		t.Fatalf("the stand-in listed distros: %q, %v", out, err)
 	}
 }

@@ -199,8 +199,14 @@ func storePackages() []string {
 
 // windowsRegisteredApp is the folder and version an installer registered
 // the app with guid under on Windows (registeredIn), "" elsewhere or when
-// none is; a var so tests never read the machine's own registry.
-var windowsRegisteredApp = registeredWindowsApp
+// none is or the test binary is isolated; a var so tests can supply their
+// own registrations without reading the machine's registry.
+var windowsRegisteredApp = func(guid string) (dir, version string) {
+	if proc.Isolated() {
+		return "", ""
+	}
+	return registeredWindowsApp(guid)
+}
 
 // registryRead is a string value of a key under a Windows registry hive
 // ("HKCU" or "HKLM"), "" when there is none.

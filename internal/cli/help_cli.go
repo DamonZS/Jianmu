@@ -72,9 +72,19 @@ func helpFor(args []string) string {
 	case "log", "logs":
 		return logUsage
 	case "sessions":
+		if len(args) > 1 {
+			switch args[1] {
+			case "search":
+				return sessionsSearchUsage
+			case "show":
+				return sessionsShowUsage
+			}
+		}
 		return sessionsUsage
 	case "search":
 		return searchUsage
+	case "artifacts", "artifact":
+		return artifactsUsage
 	case "tool", "tools":
 		return toolUsage
 	case "visible":

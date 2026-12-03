@@ -9,6 +9,7 @@ import (
 
 	"github.com/DamonZS/Jianmu/internal/agentenv"
 	"github.com/DamonZS/Jianmu/internal/budget"
+	"github.com/DamonZS/Jianmu/internal/coderun"
 	"github.com/DamonZS/Jianmu/internal/gwbudget"
 	"github.com/DamonZS/Jianmu/internal/gwmw"
 	"github.com/DamonZS/Jianmu/internal/gwtool"
@@ -24,6 +25,9 @@ import (
 const standInsEnv = "JIANMU_GATEWAY_TEST_STAND_INS"
 
 func TestMain(m *testing.M) {
+	if coderun.Helping() {
+		os.Exit(coderun.Main())
+	}
 	serveRotation()
 	groupsServed = provider.ServeGroups()
 	serveMiddleware()

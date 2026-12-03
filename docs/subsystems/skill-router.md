@@ -25,6 +25,10 @@ With the Library's switch "Skill router" on, each agent's skills folder is given
 
 ## Constraints and failure behavior
 
+- A listed skill with `code.js` is marked `With code: skills.<name>(args) in
+  run_code`, with hyphens replaced by underscores. See [MCP router](mcp-router.md)
+  for execution, saving and caller boundaries.
+
 - An agent reads its skills when it starts: a change reaches a running agent on its next start.
 - A skill listed by the router is not a `/name` command of the agent's. A skill the user types is kept direct, and one with `disable-model-invocation` is never listed.
 - The user's own `jianmu-skills`, in the folder or in the Library, is never written over. The agent keeps every link, and the page says why (`own`, `taken`).

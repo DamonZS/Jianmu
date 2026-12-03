@@ -24,6 +24,7 @@ var skillsCounted = map[string]struct {
 	parser string // or: reads with this agent's parser
 	none   string // or: why its skills are not counted
 }{
+	"devin":          {none: "tools are counted by name; no skill use was seen in testdata/devin"},
 	"claude":         {test: "TestStatsToolsAndSkills"},
 	"claude-desktop": {parser: "claude"},
 	"qoder":          {parser: "claude"},

@@ -9,6 +9,7 @@ package gateway
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -89,9 +90,10 @@ type RuleHit struct {
 
 // Classified is what the classifier was asked as a turn began, and said.
 type Classified struct {
-	By      string   `json:"by"`               // the classifier model
-	Intents []string `json:"intents"`          // what it chose among
-	Intent  string   `json:"intent,omitempty"` // what it said the message is; "" for none
+	Tried   []ClassifierTry `json:"tried,omitempty"`
+	By      string          `json:"by"`               // the classifier model
+	Intents []string        `json:"intents"`          // what it chose among
+	Intent  string          `json:"intent,omitempty"` // what it said the message is; "" for none
 	// Said: the answer as it said it — the number a chat model answered
 	// with (0 for none), or the choice a decision model named, its own
 	// "none of these" included — kept when no intent came of it, so
@@ -114,6 +116,11 @@ type Classified struct {
 
 	// AfterEffort: the reasoning picked for the turn before, which it was told
 	AfterEffort string `json:"afterEffort,omitempty"`
+}
+
+type ClassifierTry struct {
+	By    string `json:"by"`
+	Error string `json:"error"`
 }
 
 type turnRule struct {
@@ -351,7 +358,21 @@ func ruleFor(key string, g provider.Group, ms []provider.Member, req *Request, a
 			c.Error = "the message has no words to classify"
 		default:
 			t0 := time.Now()
-			v, cached, err := classify(ask, g.Classifier, intents, prev, effort, text)
+			var v verdict
+			var cached bool
+			var err error
+			list := g.Classifiers()
+			for index, model := range list {
+				if err != nil {
+					c.Tried = append(c.Tried, ClassifierTry{By: c.By, Error: err.Error()})
+				}
+				prev.Then = len(list) - index - 1
+				c.By = model
+				v, cached, err = classify(ask, model, intents, prev, effort, text)
+				if err == nil || errors.As(err, new(answerError)) {
+					break
+				}
+			}
 			classifiedFor(g.ID, g.Classifier, err)
 			v.Intent = intentOf(v, g) // the group's own sure of an intent (#5101)
 			c.Intent, c.Said, c.Cached, c.Ms = v.Intent, v.Said, cached, int(time.Since(t0).Milliseconds())

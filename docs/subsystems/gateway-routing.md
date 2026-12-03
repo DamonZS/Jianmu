@@ -59,6 +59,27 @@ removed records stay and turning them on again restores the groups as they were.
 
 ## Routing recipes
 
+A group set to `free-cheap` spends available free quota in expiry order.
+Paid candidates follow by current input and output price, with the soonest
+quota expiry breaking price ties. Unpriced seats follow priced seats, and
+resting or exhausted seats are last. Select **Free, then cheapest** in a
+group's editor or run `jianmu group set <id> routing=free-cheap`.
+`TestGroupSpendsFreeThenCheapest` exercises the gateway order.
+
+When a group has several classifiers, Jianmu uses their saved order. A
+failed request goes to the next classifier within the shared decision
+timeout. A response that cannot be interpreted as a classification ends
+the attempt. The trace lists the failed attempts and the model that
+answered. The group editor can add or remove fallback models, and
+`jianmu group set <id> classifier=<first>,<next>` sets their order.
+
+The gateway key list shows estimated spend, calls and tokens for today,
+this month and all recorded usage, including keys without limits. These
+totals include child keys and use the Usage page's day and price rules.
+The accounting path is `AllWithSpend` in
+[`budget.go`](../../internal/budget/budget.go), with
+`TestCallerKeysListSpendWithoutALimit` covering the API.
+
 A routing group's templates (`provider.Templates` in
 [`grouptemplate.go`](../../internal/provider/grouptemplate.go); the Routing
 page's cards, then its Templates menu; `jianmu group template`) are groups
@@ -3124,6 +3145,33 @@ classifier) get none. `TestModelSystemAfterTheAgentsPrompt`,
 `TestModelSystemOtherModelSentAsBefore`,
 `TestModelSystemReachesAPluginsModel` in
 [`model_system_test.go`](../../internal/gateway/model_system_test.go).
+
+## Sharing a group
+
+`internal/groupshare` connects routing groups to the existing site backend
+(`site/groups.js`, mounted in `site/worker.js`). The default site is
+`https://usejianmu.ai`; `JIANMU_SHARE_SITE` selects a test or alternate site.
+Tests without a site never contact production.
+
+The group's menu offers Share and Copy as text. Only pressing Share or
+Update uploads a `provider.PublicGroup`: no credentials, accounts, addresses,
+folder rules, private note or custom provider names. The legacy JSON marker
+is `magpie: "routing-group"`; readers also accept existing `jianmu` exports.
+`shared-groups.json` retains update/delete tokens locally; GUI responses
+strip them. Sharing again updates the same link; Stop sharing deletes it.
+
+`provider.PlanImport` previews member substitutions and exclusions without
+saving. GUI `POST /api/groups/preview` accepts local text or a site link;
+`import` applies the reviewed choices. The CLI offers `jianmu group share
+<id> [--text|--unlisted|--stop]` and `jianmu group import <link|text|->
+[--over <id>]`. Both `jianmu://group` and legacy `magpie://group` links open
+the GUI preview.
+
+Imports remain local copies. Their source id/version is recorded separately;
+version checks are GET requests cached for an hour. Review previews a newer
+version, Import applies it, and Not now skips that version. No automatic
+group usage reports are wired into statistics; publish/update/delete and
+likes require explicit user actions.
 
 ## Verification
 

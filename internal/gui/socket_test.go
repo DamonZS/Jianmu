@@ -51,13 +51,13 @@ func TestProviderSaveSocket(t *testing.T) {
 	if info("relay").Socket != "on" {
 		t.Fatal("a Save that left it out dropped the CLI's on")
 	}
+	post(edit + `,"socket":"off"}`)
+	if info("relay").Socket != "off" {
+		t.Fatal("explicit off was not saved")
+	}
 	post(edit + `,"socket":""}`)
 	if info("relay").Socket != "" {
-		t.Fatal("unticked in the editor, still saved")
-	}
-	post(edit + `,"socket":"auto"}`)
-	if info("relay").Socket != "auto" {
-		t.Fatal("ticked in the editor, not saved auto")
+		t.Fatal("reset to default did not clear the setting")
 	}
 	post(`{"id":"chat","name":"Chat","key":"sk-c","chat":"https://chat.example/v1","icon":"generic","new":true}`)
 	if info("chat").TakesSocket {

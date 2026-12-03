@@ -9,24 +9,34 @@ import (
 
 // The ways a provider's Socket is set: SocketAuto tries the Responses
 // WebSocket and leaves a host that refuses its handshake to HTTP for a
-// while; SocketOn tries it every turn. Off is "".
+// while; SocketOn tries it every turn. SocketOff uses HTTP alone.
 const (
 	SocketAuto = "auto"
 	SocketOn   = "on"
+	SocketOff  = "off"
 )
 
-// ParseSocket is the Socket v sets: auto, on, or "" for off (off, no,
-// default or empty); ok is false for anything else.
+// ParseSocket is the Socket v sets. Empty and default use the provider default.
 func ParseSocket(v string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case SocketAuto:
 		return SocketAuto, true
 	case SocketOn, "yes", "true":
 		return SocketOn, true
-	case "", "off", "no", "false", "default":
+	case SocketOff, "no", "false":
+		return SocketOff, true
+	case "", "default":
 		return "", true
 	}
 	return "", false
+}
+
+func (p Provider) SocketByDefault() bool {
+	if !p.TakesSocket() {
+		return false
+	}
+	address, err := url.Parse(strings.TrimSpace(p.Responses))
+	return err == nil && address.Scheme == "https" && strings.EqualFold(address.Hostname(), "api.openai.com")
 }
 
 // TakesSocket says p can have its turns go over the Responses WebSocket
@@ -61,14 +71,18 @@ func withSocket(ctx context.Context, p Provider) context.Context {
 }
 
 func (p Provider) socketAt() (socketAt, bool) {
-	if p.Socket == "" || !p.TakesSocket() {
+	mode := p.Socket
+	if mode == "" && p.SocketByDefault() {
+		mode = SocketAuto
+	}
+	if (mode != SocketAuto && mode != SocketOn) || !p.TakesSocket() {
 		return socketAt{}, false
 	}
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(p.Responses), "/"))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return socketAt{}, false
 	}
-	return socketAt{host: u.Host, path: u.Path + "/responses", shun: p.Socket != SocketOn}, true
+	return socketAt{host: u.Host, path: u.Path + "/responses", shun: mode != SocketOn}, true
 }
 
 // SocketTurn says req is a Responses turn that may go over the Responses

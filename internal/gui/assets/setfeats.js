@@ -37,6 +37,9 @@ window.setFeatsFind = function (words) {
     const text = [say(f.name), say(f.sub), ...props.map((p) => say(p.title) + " " + say(p.description))].join(" ").toLowerCase();
     return words.every((w) => text.includes(w));
   });
+  if (words.length && jianmu.page("artifacts") && !featureHides($('#nav [data-view="artifacts"]')) && words.every((w) => say("Artifacts").toLowerCase().includes(w))) {
+    found.push({ id: "artifacts", name: "Artifacts", on: true, page: "artifacts" });
+  }
   // drawn again only when it changes: a draw is a change Settings'
   // observer runs the search again on
   const key = document.documentElement.lang + " " + found.map((f) => f.id + (f.on ? "+" : "-")).join(" ");
@@ -53,6 +56,7 @@ window.setFeatsFind = function (words) {
     const go = el("button", "text", t("Open"));
     go.type = "button";
     go.onclick = () => {
+      if (f.page === "artifacts") { show("artifacts"); return; }
       featAt = { id: f.id, scrolled: false };
       clearTimeout(featAtEnd);
       featAtEnd = setTimeout(() => { featAt = null; }, 3000);

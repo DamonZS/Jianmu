@@ -59,7 +59,14 @@ type Project struct {
 	Overrides []string `json:"overrides,omitempty"`
 	// Trees are the project's folder in each other worktree of its git
 	// repository, given the project's set, with what jianmu put in each
-	Trees []*Project `json:"trees,omitempty"`
+	Trees       []*Project             `json:"trees,omitempty"`
+	Instr       string                 `json:"instr,omitempty"`
+	InstrAgents []string               `json:"instrAgents,omitempty"`
+	InstrFiles  []InstrFile            `json:"instrFiles,omitempty"`
+	Subagents   map[string][]string    `json:"subagents,omitempty"`
+	AgentFiles  []SubagentFile         `json:"agentFiles,omitempty"`
+	Plugins     map[string][]string    `json:"plugins,omitempty"`
+	HookRecs    map[string][]HookEntry `json:"hookRecs,omitempty"`
 }
 
 // projectSkillsDirs is where, in a project, each agent reads skills of its
@@ -133,11 +140,14 @@ func (l *Library) syncProjects(res *Result) {
 
 func (l *Library) syncProject(p *Project, res *Result) {
 	if fi, err := os.Stat(p.Dir); err != nil || !fi.IsDir() {
-		if len(p.Skills) > 0 || len(p.Servers) > 0 || len(p.ServersOff) > 0 || len(p.SkillsOff) > 0 || p.holds() {
+		if len(p.Skills) > 0 || len(p.Servers) > 0 || len(p.Subagents) > 0 || len(p.Plugins) > 0 || len(p.ServersOff) > 0 || len(p.SkillsOff) > 0 || p.Instr != "" && len(p.InstrAgents) > 0 || p.holds() {
 			res.Problems = append(res.Problems, Problem{Agent: p.Dir, What: "project:", Error: "the folder is gone"})
 		}
 		return
 	}
+	own := [3]map[string][]string{p.Skills, p.Servers, p.Subagents}
+	p.Skills, p.Servers, p.Subagents = l.withPlugins(p)
+	defer func() { p.Skills, p.Servers, p.Subagents = own[0], own[1], own[2] }()
 	hubs := l.projectHubs(p)
 	l.syncFolder(p, res, hubs)
 	l.syncClaudeLocal(p, hubs["claude"], func(what string, err error) {
@@ -208,6 +218,9 @@ func (l *Library) syncFolder(p *Project, res *Result, hubs map[string]*Server) {
 		res.Problems = append(res.Problems, Problem{Agent: p.Dir, What: "project:" + what, Error: err.Error()})
 	})
 	l.syncSkillsOff(p, fail)
+	l.syncProjectInstr(p, fail)
+	l.syncProjectSubagents(p, fail)
+	l.syncProjectHooks(p, fail)
 	p.tidy()
 }
 
@@ -224,10 +237,9 @@ func (p *Project) keepOutOfGit() error {
 	if !ok {
 		return nil
 	}
-	entries := slices.Concat(p.Placed, p.MadeFiles)
+	entries := p.ignored()
 	for _, t := range p.Trees {
-		entries = append(entries, t.Placed...)
-		entries = append(entries, t.MadeFiles...)
+		entries = append(entries, t.ignored()...)
 	}
 	return p.writeExclude(g, entries)
 }
@@ -466,6 +478,7 @@ func RemoveProject(dir string, keep bool) (*Result, error) {
 			return nil
 		}
 		p.Skills, p.Servers, p.ServersOff, p.SkillsOff = nil, nil, nil, nil
+		p.InstrAgents, p.Subagents, p.Plugins = nil, nil, nil
 		l.syncProject(p, &Result{})
 		if !p.holds() && p.Claude == nil && !slices.ContainsFunc(p.Trees, (*Project).holds) {
 			l.Projects = slices.DeleteFunc(l.Projects, func(x *Project) bool { return x == p })
@@ -548,8 +561,14 @@ type ProjectView struct {
 	SkillsOff  map[string][]string `json:"skillsOff"`
 	// Trees are the project's folder in the repository's other git
 	// worktrees, which follow it
-	Trees   []string `json:"trees,omitempty"`
-	Missing bool     `json:"missing,omitempty"` // the folder is gone
+	Trees       []string            `json:"trees,omitempty"`
+	Instr       string              `json:"instr"`
+	InstrAgents []string            `json:"instrAgents"`
+	Subagents   map[string][]string `json:"subagents"`
+	AgentFiles  []string            `json:"agentFiles"`
+	Plugins     map[string][]string `json:"plugins"`
+	InstrFiles  []string            `json:"instrFiles"`
+	Missing     bool                `json:"missing,omitempty"` // the folder is gone
 	// Problems are, by skill ("" for the project's own), what couldn't be done
 	Problems map[string]string `json:"problems,omitempty"`
 }
@@ -558,6 +577,21 @@ func projectViews(l *Library, problems []Problem) []ProjectView {
 	out := []ProjectView{}
 	for _, p := range l.Projects {
 		v := ProjectView{Dir: p.Dir, Name: filepath.Base(p.Dir), Copy: p.Copy, Skills: map[string][]string{}, Placed: append([]string{}, p.Placed...)}
+		v.Subagents, v.Plugins = map[string][]string{}, map[string][]string{}
+		for name, ids := range p.Subagents {
+			v.Subagents[name] = append([]string{}, ids...)
+		}
+		for name, ids := range p.Plugins {
+			v.Plugins[name] = append([]string{}, ids...)
+		}
+		v.AgentFiles = []string{}
+		for _, file := range p.AgentFiles {
+			v.AgentFiles = append(v.AgentFiles, file.Path)
+		}
+		v.Instr, v.InstrAgents, v.InstrFiles = p.Instr, append([]string{}, p.InstrAgents...), []string{}
+		for _, file := range p.InstrFiles {
+			v.InstrFiles = append(v.InstrFiles, file.Path)
+		}
 		for k, a := range p.Skills {
 			v.Skills[k] = append([]string{}, a...)
 		}

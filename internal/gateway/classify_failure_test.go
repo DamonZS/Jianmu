@@ -1,12 +1,39 @@
 package gateway
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/DamonZS/Jianmu/internal/provider"
 )
+
+func TestGroupClassifierFallbackInOrder(t *testing.T) {
+	resetClassified(t)
+	server, _, _, first := intented(t, provider.Rule{Use: "b/big", Intent: "refactoring"})
+	first.set("", http.StatusBadGateway)
+	second := &clsUp{answer: "1"}
+	upstream := httptest.NewServer(second)
+	defer upstream.Close()
+	if err := provider.Save(provider.Provider{ID: "second", Name: "Second", Key: "test", Models: []string{"cls"}, Chat: upstream.URL + "/v1"}); err != nil {
+		t.Fatal(err)
+	}
+	group, _, _ := provider.FindGroup("group/r")
+	group.SetClassifiers([]string{"c/cls", "second/cls"})
+	if err := provider.SaveGroup(group); err != nil {
+		t.Fatal(err)
+	}
+	_, route := postOK(t, server, "fallback-1", chat("rename the package", nil, 0, ""))
+	if route.Rule == nil || route.Rule.Classified == nil || route.Rule.Use != "b/big" {
+		t.Fatalf("fallback did not pick the matching rule: %+v", route.Rule)
+	}
+	decision := route.Rule.Classified
+	if decision.By != "second/cls" || len(decision.Tried) != 1 || decision.Tried[0].By != "c/cls" || second.n() != 1 {
+		t.Fatalf("classifier order: %+v, fallback calls: %d", decision, second.n())
+	}
+}
 
 // A classifier that can't say at every turn is said where the group is,
 // not only in each request's own details (#1929, versun): MLX-Serve turned

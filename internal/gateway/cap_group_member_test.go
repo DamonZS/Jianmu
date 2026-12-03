@@ -14,7 +14,7 @@ import (
 // Discord (v0.1.3354): a subscription account at its usage cap in a
 // routing group with two APIs; the group's next member takes the request.
 func TestCappedSubscriptionGivesWayInGroup(t *testing.T) {
-	for _, routing := range []string{"", provider.Ordered, provider.Rotate, provider.LeastUsed, provider.Pace, provider.Weighted, provider.FreeFirst, provider.Fastest, provider.Cheapest, provider.Drain, provider.FreeExpiring} {
+	for _, routing := range []string{"", provider.Ordered, provider.Rotate, provider.LeastUsed, provider.Pace, provider.Weighted, provider.FreeFirst, provider.Fastest, provider.Cheapest, provider.Drain, provider.FreeExpiring, provider.FreeCheapest} {
 		for _, path := range []string{"/v1/chat/completions", "/v1/responses", "/v1/messages", CodexPath + "/responses"} {
 			t.Run(routing+path, func(t *testing.T) {
 				codexSignedIn(t)

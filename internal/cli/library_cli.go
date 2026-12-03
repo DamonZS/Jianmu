@@ -255,6 +255,8 @@ func libraryCmd(args []string) error {
 		default:
 			return fmt.Errorf("usage:\n  %s", libraryUsage)
 		}
+	case "native":
+		return libraryNativeCmd(rest)
 	case "rtk":
 		return rtkCmd(rest)
 	case "project", "projects":

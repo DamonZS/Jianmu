@@ -121,7 +121,9 @@ func (f *fakeCodexApp) start() {
 	cmd := proc.CommandContext(ctx, os.Args[0], "-test.run=^TestCodexSwitchAppHelper$")
 	// TMPDIR is this test's: given no testenv.Marker, the helper makes a
 	// test home of its own there, which it never removes once ended
-	cmd.Env = []string{"JIANMU_CODEX_SWITCH_HELPER=1", "TMPDIR=" + f.t.TempDir(), "HOME=" + f.t.TempDir()}
+	tmp, home := f.t.TempDir(), f.t.TempDir()
+	cmd.Env = []string{"JIANMU_CODEX_SWITCH_HELPER=1", "TMPDIR=" + tmp, "TMP=" + tmp, "TEMP=" + tmp,
+		"HOME=" + home, "USERPROFILE=" + home, "SystemRoot=" + os.Getenv("SystemRoot")}
 	out, _ := cmd.StdoutPipe()
 	if err := cmd.Start(); err != nil {
 		cancel()

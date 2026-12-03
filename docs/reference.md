@@ -3380,6 +3380,24 @@ trusted to the site over HTTPS and the SHA-256 the site gives.
 
 ### Update channel
 
+jianmu also offers Daily with `jianmu update channel daily` or Settings →
+About → Update channel → Daily. Every version remains the default. Daily
+chooses once a day, at 20:00 UTC, the newest release published by that cut
+whose tagged commit has a successful Release workflow and a successful
+`test` job with the `vet and test the release commit` step. PR-only CI
+does not qualify a release. All seven assets produced by the current
+release workflow must be present by name. A day with no qualifying release
+keeps the previous pick; a failed GitHub read writes nothing. Before the
+first pick the feed answers 503. Urgent releases overlay Daily as on Stable.
+Daily lists all intervening release notes and never falls back to GitHub's
+latest if its feed fails.
+
+`https://toporeduce.cn/api/latest?channel=daily` and `/download/daily/<platform>`
+serve the same pick. Docker's `daily` tag follows that feed by digest from
+the version's `v0.1.N` image. The Docker workflow builds that version from
+the successful Release run's exact SHA; promotion retries hourly and after
+Release or Docker completes. It leaves the other tags untouched.
+
 jianmu takes every version as it comes out unless you choose Stable, in
 *Settings → About → Update channel* or with `jianmu update channel stable`
 (`jianmu update channel every` goes back; `jianmu update channel` prints

@@ -38,6 +38,52 @@ and refuses empty or over-long text, an unknown kind and a bad scope
 (`TestSaveRefusesWhatIsntAMemory`).
 `Forget` archives; `Remove` deletes.
 
+### Local claude-mem import
+
+The Memory tab offers `GET /api/memory/claudemem` (`{found, new, error}`)
+and `POST /api/memory/claudemem` (the memory view plus `imported`).
+`internal/claudemem` finds `claude-mem.db` through `CLAUDE_MEM_DATA_DIR`,
+then `~/.claude-mem/settings.json` (root or `env`), then `~/.claude-mem`.
+It only reads the source: without a WAL it opens immutable; with WAL and
+SHM it opens read-only; a WAL without SHM is read from a temporary copy.
+Legacy text and newer title/narrative/facts columns are supported, and
+deleted sessions are excluded. No external service receives this data.
+
+Observations and summaries become imported memories in use immediately,
+with original dates and stable IDs. A repository found from a session's
+cwd wins for scope, then a unique known project name; otherwise the memory
+is global with a project tag. `memory.Import` writes chunks of 500 to the
+existing local JSON store. IDs already present or removed, and normalized
+text already in that scope in any state, are skipped. An unreadable store
+is an error and is never replaced. A partial import can be resumed by
+importing again. `KeepImports`, when the GUI memory worker starts, activates older imported
+candidates without marking them user-edited; archived imports stay archived.
+The nightly tidy never sends untouched imports to a model (`Untouched`).
+
+### Confirmation across conversations
+
+An inferred candidate becomes active when the same normalized text in the
+same scope is proposed from two distinct `(agent, session)` pairs
+(`memory.Confirms`). Re-reading one session cannot confirm its own finding;
+removed or archived findings remain dismissed. Only active memories are
+shown as already known to distillation, allowing another conversation to
+confirm a candidate. This matches text, rather than comparing meanings.
+
+While learning is on, Advanced offers “Keep what is learned at once”.
+It persists `memdistill.State.Keep` through the optional `keep` field on
+`POST /api/memory/distill`; omitting it preserves the setting. The default
+is off. Turning it on activates future findings, not existing candidates.
+The last run's `kept` field makes its progress line distinguish findings
+in use from findings awaiting review.
+
+This checkout starts the memory workers from the desktop GUI, not from
+the shared web backend. The import routes work in web mode too, but this
+port does not move the workers or add web/serve background learning.
+
+Focused verification: `go test ./internal/memory ./internal/claudemem
+./internal/memdistill`, GUI tests matching `ClaudeMem|Distill|Dream|Memory`,
+and `library-memory-claudemem.test.cjs` / `library-memory-keep.test.cjs`.
+
 ## Runtime paths
 
 ### MCP server

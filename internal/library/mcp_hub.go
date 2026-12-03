@@ -207,8 +207,12 @@ func hubServers(agentID string) []*Server {
 func (l *Library) hubServers(agentID string) []*Server {
 	id, key, scoped := strings.Cut(agentID, gateway.HubProjectSep)
 	var p *Project
+	var given map[string][]string // the project's servers, its plugins' too
 	if scoped {
 		p = l.projectByKey(key)
+	}
+	if p != nil {
+		_, given, _ = l.withPlugins(p)
 	}
 	var out []*Server
 	for _, s := range l.MCP {
@@ -216,7 +220,7 @@ func (l *Library) hubServers(agentID string) []*Server {
 		if p != nil {
 			if slices.Contains(p.ServersOff[s.Name], id) {
 				on = false
-			} else if !s.Hidden && slices.Contains(p.Servers[s.Name], id) {
+			} else if !s.Hidden && slices.Contains(given[s.Name], id) {
 				on = true
 			}
 		}
@@ -242,7 +246,9 @@ func hubAbouts(ss []*Server) []gateway.HubServer {
 // hereOnly is whether s acts as this computer's user beyond what its
 // tools' arguments say (gateway.HubServer's HereOnly): Jianmu Browser and
 // another jianmu's router (keepsSession), and jianmu's image server.
-func hereOnly(s *Server) bool { return keepsSession(s) || isSelf(s) || isMemory(s) }
+func hereOnly(s *Server) bool {
+	return keepsSession(s) || isSelf(s) || isMemory(s) || (!s.Remote() && len(s.Args) >= 2 && s.Args[0] == "mcp" && s.Args[1] == "sessions")
+}
 
 // isMemory is whether s is jianmu's own memory server (`jianmu mcp
 // memory`), which holds what is known about this computer's user.

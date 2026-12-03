@@ -22,6 +22,12 @@ const sessionsUsage = "usage: jianmu sessions [--days N|today|all] [--model <mod
 // Codex; with --days, what they spent day by day, as the app's Sessions
 // view shows it.
 func sessionsCmd(args []string) error {
+	if len(args) > 1 && args[1] == "search" {
+		return sessionsSearchTo(os.Stdout, args[2:])
+	}
+	if len(args) > 1 && args[1] == "show" {
+		return sessionsShowTo(os.Stdout, args[2:])
+	}
 	if len(args) > 1 && args[1] == "relocate-claude" {
 		return relocateClaudeTo(os.Stdout, args[2:])
 	}

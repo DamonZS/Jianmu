@@ -160,6 +160,10 @@ func (h *host) mainUp() (up, minimised bool) {
 
 // Import opens the window on an import link, for the user to confirm.
 func (h *host) Import(link string) {
+	if view, ok := groupView(link); ok {
+		h.whenReady(func() { h.ShowMain(view) })
+		return
+	}
 	id := stash(link)
 	h.whenReady(func() {
 		application.InvokeSync(func() { h.openMain("/?view=providers&import=" + id + h.query) })

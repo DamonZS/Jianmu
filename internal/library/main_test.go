@@ -17,7 +17,7 @@ func TestMain(m *testing.M) {
 	// started as jianmu's own image, browser or memory server (Args mcp
 	// image, mcp browser, mcp memory): the fake server, for the hub to
 	// take it for that one
-	if len(os.Args) >= 3 && os.Args[1] == "mcp" && (os.Args[2] == "image" || os.Args[2] == "browser" || os.Args[2] == "memory") {
+	if len(os.Args) >= 3 && os.Args[1] == "mcp" && (os.Args[2] == "image" || os.Args[2] == "browser" || os.Args[2] == "memory" || os.Args[2] == "artifacts") {
 		os.Args = []string{os.Args[0], "-test.run=^TestFakeMCPServer$"}
 	}
 	if os.Getenv(testenv.Marker) != "" {
@@ -34,6 +34,9 @@ func TestMain(m *testing.M) {
 	// Codex given its servers by their commands, as the tests expect;
 	// mcp_run_test.go turns it on
 	runOn = false
+	// Jianmu Artifacts left out of the servers the tests count;
+	// artifacts_test.go turns it on
+	offerArtifacts = false
 	code := testenv.Run(m)
 	forgetProbes()
 	if left := leftDownloads(tmp); len(left) > 0 && code == 0 {

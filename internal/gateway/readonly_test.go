@@ -19,6 +19,16 @@ import (
 // in readOnlyRoutes fails TestReadOnlyKeyEveryRoute, so a new one is
 // classified before it ships: the guard refuses it until then.
 var readOnlyRefused = []string{
+	"POST " + ArtifactPagePath + "{ref}/_api/tts",
+	"POST " + ArtifactPagePath + "{ref}/_api/dictation",
+	"POST " + ArtifactPagePath + "{ref}/_api/db",
+	"POST " + ArtifactPagePath + "{ref}/_api/upload",
+	"POST " + ArtifactPagePath + "{ref}/_api/assets",
+	"POST " + ArtifactPagePath + "{ref}/_api/files",
+	"GET " + ArtifactPagePath + "{ref}/_api/events",
+	"GET " + ArtifactPagePath + "{ref}/_api/live",
+	"GET " + artifactBlobPath + "{id}",
+	"GET " + ArtifactPagePath + "{ref}", "GET " + ArtifactPagePath + "{ref}/{path...}",
 	// the Library's skills and prompts: a held key is a display, not a client
 	"GET /v1/jianmu/library",
 	// model lists and their Ollama spellings: what the key could use
@@ -31,7 +41,7 @@ var readOnlyRefused = []string{
 	"POST " + provider.RemoteCodexResetPath,
 	// an update another jianmu asks for
 	"POST " + provider.RemoteUpdatePath,
-	"GET /v1/jianmu/route", "GET /v1/jianmu/trace",
+	"GET /v1/jianmu/route", "GET /v1/jianmu/trace", "GET /v1/jianmu/recent",
 	"GET " + ClaudeRunsPath, "GET " + HeapPath, "GET " + CPUPath, "GET " + GoroutinesPath,
 	"POST " + RestartPath,
 	AdminPath, "POST " + KeysPath, "GET " + KeysPath, "DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath,
@@ -47,6 +57,7 @@ var readOnlyRefused = []string{
 	"POST /v1/audio/transcriptions", "POST /audio/transcriptions",
 	"POST /v1/audio/translations", "POST /audio/translations",
 	"POST /v1/audio/speech", "POST /audio/speech",
+	"GET /v1/realtime", "GET /realtime",
 	"POST /v1/videos", "POST /videos", "GET /v1/videos/{id}", "GET /videos/{id}",
 	"GET /v1/videos/{id}/content", "GET /videos/{id}/content",
 	"POST " + NativePath + "{provider}/{path...}", "GET " + NativePath + "{provider}/{path...}", "DELETE " + NativePath + "{provider}/{path...}",
@@ -54,7 +65,7 @@ var readOnlyRefused = []string{
 	// MCP servers, plugins' and Codex's backends, Gemini, everything else
 	"POST " + claudeMCPPath + "{token}", "/mcp/{name}", "/mcp/run/{name}",
 	SearchMCPPath, VisionMCPPath, ImageMCPPath, ImageMCPFiles + "{name}",
-	BrowserMCPPath, MemoryMCPPath, "GET " + BrowserExtensionPath, "GET " + BrowserStatusPath, ToolsMCPPath, ToolsMCPOne + "{plugin}",
+	BrowserMCPPath, MemoryMCPPath, ArtifactsMCPPath, SessionsMCPPath, "GET " + BrowserExtensionPath, "GET " + BrowserStatusPath, ToolsMCPPath, ToolsMCPOne + "{plugin}",
 	HubMCPPath + "{agent}", HubMCPAll, CodexPath + "/", "GET " + CodexCatalogPath,
 	"GET /v1beta/models", "POST /v1beta/models/{call...}", "/",
 }

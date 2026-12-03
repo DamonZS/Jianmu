@@ -21,6 +21,7 @@ import (
 	"github.com/DamonZS/Jianmu/internal/claudebridge"
 	"github.com/DamonZS/Jianmu/internal/claudecode"
 	"github.com/DamonZS/Jianmu/internal/claudetui"
+	"github.com/DamonZS/Jianmu/internal/coderun"
 	"github.com/DamonZS/Jianmu/internal/codexrelay"
 	"github.com/DamonZS/Jianmu/internal/davsync"
 	"github.com/DamonZS/Jianmu/internal/gateway"
@@ -82,6 +83,7 @@ const usage = `jianmu — one place to pick every agent's model
   jianmu github [on github://<owner>/<repo>[/<folder>]|set k=v…|now|off]   the same in an encrypted GitHub repository (jianmu github help)
 
   jianmu library [sync|instructions|mcp|skill]   the instructions, MCP servers and skills written into every agent (jianmu library help)
+  jianmu artifacts [open <id>|delete <id>] [--json]   the pages agents published through Jianmu Artifacts, as Work › Artifacts lists them
 
   jianmu providers                list your providers: host, key, models, who uses them
   jianmu presets                  the vendors jianmu knows: add one with just a key
@@ -153,6 +155,7 @@ const usage = `jianmu — one place to pick every agent's model
   jianmu gateway-key groups [add <name> <account>...|set <group> <account>...|rename <group> <name>|remove <group>]   named account groups a key's accounts can name
   jianmu gateway-key quotas <id> [on|off]   whether a key held to a budget, models or accounts is told the quotas of what it may use
   jianmu gateway-key concurrency <id> [<n>|off]   at most n of a key's requests at once; the rest wait their turn
+  jianmu gateway-key sessions <id> [<n>|off]   at most n of a key's conversations at once; a new one past them is turned away until one has been idle 30 minutes
   jianmu gateway-key mcp <id> [all|none|<server>|<server>/<tool> ...]   the MCP servers and tools a key may use
   jianmu gateway-key access <id> [read-only|full]   read-only: the key reads quotas and usage (GET /, /v1/jianmu/quotas, /v1/jianmu/usage) and uses no model, MCP server or write
   jianmu gateway-key admin <id> [off|local|any]   let the key manage providers, accounts and gateway keys through /v1/jianmu/admin/ (local: from this computer only)
@@ -172,6 +175,8 @@ const usage = `jianmu — one place to pick every agent's model
   jianmu sessions --days N|today|all [--model <m>] [--folder <f>] [--json]
                                   what every session spent, day by day, with the top models and folders (7 days)
   jianmu sessions read [on|off all|<agent>…]   which agents' session history jianmu may read (none until allowed)
+  jianmu sessions search <words…> [--agent <agent>] [--days N|today|all] [--limit N] [--wait <duration>] [--json]   search every agent's conversations
+  jianmu sessions show <agent:id> [--find <words>] [--from N] [--max-chars N] [--full] [--json]   read a conversation
   jianmu quota [<provider>] [--json]  what is left of every subscription, plan and key balance
   jianmu quota wait <provider|account> [--timeout <d>] [--quiet]
                                   block until that subscription (any of its accounts) or account has allowance again
@@ -190,8 +195,9 @@ const usage = `jianmu — one place to pick every agent's model
                                   http(s):// or socks5:// proxy for it; --mirror: a GitHub download mirror put
                                   before the github.com URL (none unless given; still checked against toporeduce.cn's SHA-256)
   jianmu update mirror [<prefix>|off]  the mirror every update, the app's own too, is downloaded through
-  jianmu update channel [stable|every]  which versions updates offer: stable (one a week, an urgent one at
-                                  once) or every version as it comes out (the default)
+  jianmu update channel [stable|daily|every]  which versions updates offer: stable (one a week), daily (one
+                                  a day that passed its tests), an urgent one at once on both, or every
+                                  version as it comes out (the default)
   jianmu update auto [on|off] [download|notify] [30m|1h|6h|24h]
                                   whether the app looks for updates by itself, how often (6h), and whether
                                   it downloads one at once or only says it is out (notify: for metered networks)
@@ -209,6 +215,9 @@ var (
 
 // Main runs jianmu with os.Args, at the version the build was stamped with.
 func Main(v string) {
+	if coderun.Helping() {
+		os.Exit(coderun.Main())
+	}
 	version = v
 	// before anything reads or writes a file: no home, or a relative one,
 	// would put the agents' configs and jianmu's keys under the working
@@ -417,6 +426,12 @@ func run(args []string) error {
 			if len(args) > 1 && args[1] == "memory" {
 				return browsermcp.RunMemory(args[2:])
 			}
+			if len(args) > 1 && args[1] == "sessions" {
+				return browsermcp.RunSessions(args[2:])
+			}
+			if len(args) > 1 && args[1] == "artifacts" {
+				return browsermcp.RunArtifacts(args[2:])
+			}
 			return imagemcp.Run(args[1:])
 		case "claude-mcp-helper": // internal: stdio MCP subprocess spawned by Claude Code
 			return claudebridge.RunMCP(args[1:])
@@ -496,6 +511,11 @@ func run(args []string) error {
 	// something else writing the file fails every session there until
 	// jianmu writes its own list again
 	gateway.WhileServing = append(gateway.WhileServing, agent.KeepDshWired)
+	// and an account stopped for a while used again once its time is up,
+	// the agents on its models wired through jianmu again
+	gateway.WhileServing = append(gateway.WhileServing, func(ctx context.Context) {
+		provider.KeepTimedOffWoken(ctx, agent.SyncCatalogSoon)
+	})
 	// and Cursor Private Inference's variables, which the Mac's launchd
 	// forgets at a restart, for the gateway's address now
 	gateway.WhileServing = append(gateway.WhileServing, agent.KeepCursorLocalEnv)
@@ -623,6 +643,8 @@ func run(args []string) error {
 		return usageCmd(args)
 	case "sessions":
 		return sessionsCmd(args)
+	case "artifacts", "artifact":
+		return artifactsCmd(args)
 	case "quota", "quotas":
 		return quotaCmd(args)
 	case "status":

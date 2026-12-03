@@ -46,7 +46,8 @@ func keyLimited(next http.Handler) http.Handler {
 		if who.Issuer != nil {
 			limits = append(slices.Clone(limits), who.Issuer.Limits()...)
 		}
-		if !who.Limited() || r.Method != http.MethodPost || strings.HasPrefix(r.URL.Path, "/_jianmu/") || strings.HasPrefix(r.URL.Path, "/mcp/") || r.URL.Path == KeysPath {
+		rt := realtimeUpgrade(r)
+		if !who.Limited() || r.Method != http.MethodPost && !rt || strings.HasPrefix(r.URL.Path, "/_jianmu/") || strings.HasPrefix(r.URL.Path, "/mcp/") || r.URL.Path == KeysPath {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -61,7 +62,9 @@ func keyLimited(next http.Handler) http.Handler {
 		size, model := r.ContentLength, ""
 		// a compressed body (#1223) is reserved at its decoded size and model
 		costCap := slices.ContainsFunc(limits, func(l *access.Limit) bool { return l.Cost > 0 })
-		if enc := r.Header.Get("Content-Encoding"); costCap || scoped || size < 0 || (enc != "" && !strings.EqualFold(enc, "identity")) {
+		if rt {
+			size, model = 0, strings.TrimSpace(r.URL.Query().Get("model"))
+		} else if enc := r.Header.Get("Content-Encoding"); costCap || scoped || size < 0 || (enc != "" && !strings.EqualFold(enc, "identity")) {
 			// a turn on Codex's own path reads to its own limit (codexBackend)
 			var most int64
 			if strings.HasPrefix(r.URL.Path, CodexPath+"/") {
@@ -220,6 +223,14 @@ func (s *Server) keyLimit(w http.ResponseWriter, r *http.Request) {
 	}
 	if who.KeyID != "" && who.Issuer != nil && who.Issuer.MaxConcurrency > 0 {
 		out["issuerMaxConcurrency"] = who.Issuer.MaxConcurrency
+	}
+	// "maxSessions", how many of its conversations may be active at once
+	// (session_cap.go), and its issuer's
+	if who.KeyID != "" && who.MaxSessions > 0 {
+		out["maxSessions"] = who.MaxSessions
+	}
+	if who.KeyID != "" && who.Issuer != nil && who.Issuer.MaxSessions > 0 {
+		out["issuerMaxSessions"] = who.Issuer.MaxSessions
 	}
 	if who.KeyID == "" || len(who.Limits()) == 0 {
 		writeJSON(w, 200, out)

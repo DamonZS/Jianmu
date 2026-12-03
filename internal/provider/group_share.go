@@ -2,6 +2,7 @@ package provider
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -19,9 +20,25 @@ const (
 
 // SharedGroup is the text a group is shared as.
 type SharedGroup struct {
-	Jianmu  string `json:"jianmu"`
+	Jianmu  string `json:"magpie"`
 	Version int    `json:"version"`
 	Group   Group  `json:"group"`
+}
+
+func (s *SharedGroup) UnmarshalJSON(raw []byte) error {
+	type shared SharedGroup
+	var in struct {
+		shared
+		Local string `json:"jianmu"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return err
+	}
+	*s = SharedGroup(in.shared)
+	if s.Jianmu == "" {
+		s.Jianmu = in.Local
+	}
+	return nil
 }
 
 // ShareGroup is group id as text to paste into another jianmu: its
@@ -34,32 +51,46 @@ type SharedGroup struct {
 // a folder is a path on the sharer's own machine, which names their
 // projects and means nothing on another.
 func ShareGroup(id string) (string, error) {
+	s, err := sharedGroup(id)
+	if err != nil {
+		return "", err
+	}
+	out, err := json.Marshal(s)
+	return string(out), err
+}
+
+// sharedGroup is group id as ShareGroup shares it.
+func sharedGroup(id string) (SharedGroup, error) {
 	all := Groups()
 	i := slices.IndexFunc(all, func(g Group) bool { return g.ID == id && !g.Hidden })
 	if i < 0 {
-		return "", fmt.Errorf("no group %q", id)
+		return SharedGroup{}, fmt.Errorf("no group %q", id)
 	}
 	// a copy shares nothing with the group read: the rules' time windows
 	// are pointers
 	raw, err := json.Marshal(all[i])
 	if err != nil {
-		return "", err
+		return SharedGroup{}, err
 	}
 	var g Group
 	if err := json.Unmarshal(raw, &g); err != nil {
-		return "", err
+		return SharedGroup{}, err
 	}
 	g.Members, g.Match = ownMembers(g)
 	g.Matched = nil
 	g.Auto, g.Hidden, g.Disabled = false, false, false
 	g.Accounts = nil          // this jianmu's accounts: another has its own
 	withoutMemberAccounts(&g) // a member's own account too
-	g.Keys = nil              // this jianmu's gateway keys, the same
-	g.Redact = ""             // and whether it masks: the receiver's call
-	g.Seen = nil              // what this jianmu found: another finds its own
+	g.MapClassifiers(func(ref string) string {
+		base, _ := MemberAccount(ref)
+		return base
+	})
+	g.Keys = nil  // this jianmu's gateway keys, the same
+	g.Redact = "" // and whether it masks: the receiver's call
+	g.Seen = nil  // what this jianmu found: another finds its own
 	g.Rules = slices.DeleteFunc(g.Rules, Rule.ByFolder)
-	out, err := json.Marshal(SharedGroup{Jianmu: ShareMark, Version: ShareVersion, Group: g})
-	return string(out), err
+	g.Former = nil
+	return SharedGroup{Jianmu: ShareMark, Version: ShareVersion, Group: g}, nil
 }
 
 // ShareError is why a text can't be imported as a group, by Why, for the
@@ -78,13 +109,13 @@ func (e *ShareError) Error() string {
 	case "newer":
 		return fmt.Sprintf("this group was shared from a newer jianmu (format %d): update jianmu to import it", e.Format)
 	case "no_format":
-		return "this shared group says no format it is in: copy it again with Copy to share"
+		return "this shared group says no format it is in: copy it again with Copy as text"
 	case "unreadable":
 		return fmt.Sprintf("this shared group can't be read: %v", e.Err)
 	case "none_here":
 		return "none of the group's models is in your jianmu: " + strings.Join(e.Models, ", ")
 	}
-	return "this is not a routing group shared from jianmu: copy one with Copy to share in a group's menu"
+	return "this is not a routing group shared from jianmu: paste its usejianmu.ai/g/ link, or the text from Copy as text in a group's menu"
 }
 
 func (e *ShareError) Unwrap() error { return e.Err }
@@ -118,11 +149,18 @@ func ReadShared(text string) (SharedGroup, error) {
 		return s, notOne
 	}
 	var probe struct {
-		Jianmu  string          `json:"jianmu"`
+		Jianmu  string          `json:"magpie"`
+		Local   string          `json:"jianmu"`
 		Version int             `json:"version"`
 		Group   json.RawMessage `json:"group"`
 	}
-	if err := json.Unmarshal([]byte(text[start:end+1]), &probe); err != nil || probe.Jianmu != ShareMark {
+	if err := json.Unmarshal([]byte(text[start:end+1]), &probe); err != nil {
+		return s, notOne
+	}
+	if probe.Jianmu == "" {
+		probe.Jianmu = probe.Local
+	}
+	if probe.Jianmu != ShareMark {
 		return s, notOne
 	}
 	switch {
@@ -161,10 +199,107 @@ func importGroup(text string, over bool) (Imported, error) {
 	if err != nil {
 		return Imported{}, err
 	}
-	g := s.Group
-	g.Accounts = nil          // another jianmu's accounts, never this one's
-	g.Keys = []string{}       // its gateway keys too; over, the user's are kept below
-	g.Redact = ""             // whether it masks is the receiver's call, never a text's
+	return ImportShared(s, nil, over)
+}
+
+func ImportShared(s SharedGroup, use map[string]string, over bool) (Imported, error) {
+	g, res, err := planShared(s, use, over)
+	if err != nil {
+		return res, err
+	}
+	if err := SaveGroup(g); err != nil {
+		return res, err
+	}
+	res.ID, res.Name = g.ID, g.Name
+	return res, nil
+}
+
+type ImportPlan struct {
+	Name       string       `json:"name"`
+	Note       string       `json:"note,omitempty"`
+	Routing    string       `json:"routing,omitempty"`
+	Match      []string     `json:"match,omitempty"`
+	Members    []PlanMember `json:"members"`
+	Rules      int          `json:"rules,omitempty"`
+	Dropped    int          `json:"dropped,omitempty"`
+	Classifier string       `json:"classifier,omitempty"`
+	Replaces   string       `json:"replaces,omitempty"`
+	Empty      bool         `json:"empty,omitempty"`
+}
+
+type PlanMember struct {
+	Shared string   `json:"shared"`
+	Here   string   `json:"here,omitempty"`
+	Same   []string `json:"same,omitempty"`
+}
+
+func PlanImport(s SharedGroup, use map[string]string, over bool) ImportPlan {
+	g, res, err := planShared(s, use, over)
+	plan := ImportPlan{Name: g.Name, Note: g.Note, Routing: g.Routing, Match: g.Match, Rules: len(s.Group.Rules), Dropped: res.Rules, Classifier: g.Classifier}
+	if res.Replaced {
+		plan.Replaces = g.ID
+	}
+	var shareErr *ShareError
+	if errors.As(err, &shareErr) && shareErr.Why == "none_here" {
+		plan.Empty = true
+		plan.Name = strings.TrimSpace(s.Group.Name)
+	}
+	entries, all := providerEntries(), Groups()
+	members, _ := ownMembers(s.Group)
+	for _, member := range members {
+		member = strings.TrimSpace(member)
+		pm := PlanMember{Shared: member, Here: memberHere(entries, all, member), Same: sameHere(entries, member)}
+		if to, ok := use[member]; ok {
+			pm.Here = usedHere(entries, all, to)
+		}
+		plan.Members = append(plan.Members, pm)
+	}
+	return plan
+}
+
+func usedHere(entries []Entry, all []Group, to string) string {
+	if to = strings.TrimSpace(to); to == "" || memberHere(entries, all, to) != to {
+		return ""
+	}
+	return to
+}
+
+func sameHere(entries []Entry, member string) []string {
+	member = CanonicalRef(strings.TrimPrefix(strings.TrimSpace(member), "jianmu/"))
+	member, _ = MemberAccount(member)
+	model, effort := memberEffortIn(entries, member)
+	pid, id, ok := strings.Cut(model, "/")
+	if !ok || pid+"/" == GroupPrefix {
+		return nil
+	}
+	same := AutoGroupOf(pid, id)
+	var out []string
+	for _, entry := range entries {
+		if entry.Group == "" && AutoGroupOf(entry.Provider.ID, entry.Model) == same {
+			if to := WithMemberEffort(entry.ID, effort); !slices.Contains(out, to) {
+				out = append(out, to)
+			}
+		}
+		if len(out) == 12 {
+			break
+		}
+	}
+	return out
+}
+
+func planShared(s SharedGroup, use map[string]string, over bool) (Group, Imported, error) {
+	var g Group
+	raw, err := json.Marshal(s.Group)
+	if err != nil {
+		return g, Imported{}, err
+	}
+	if err := json.Unmarshal(raw, &g); err != nil {
+		return g, Imported{}, err
+	}
+	g.Accounts = nil
+	g.Keys = []string{}
+	g.Redact = ""
+	g.Former = nil
 	withoutMemberAccounts(&g) // and a member's own account (a text made before ShareGroup dropped them)
 	entries := providerEntries()
 	all := Groups()
@@ -178,6 +313,9 @@ func importGroup(text string, over bool) (Imported, error) {
 			return to
 		}
 		to := memberHere(entries, all, m)
+		if u, ok := use[m]; ok {
+			to = usedHere(entries, all, u)
+		}
 		here[m] = to
 		switch {
 		case to == "":
@@ -196,7 +334,7 @@ func importGroup(text string, over bool) (Imported, error) {
 	}
 	g.Match, g.Matched = match, nil
 	if len(g.Members) == 0 && len(g.Match) == 0 {
-		return res, &ShareError{Why: "none_here", Models: res.Missing}
+		return g, res, &ShareError{Why: "none_here", Models: res.Missing}
 	}
 	kept := func(list []string) []string {
 		var out []string
@@ -220,11 +358,12 @@ func importGroup(text string, over bool) (Imported, error) {
 		g.Off = nil // the ones it sent to are gone: those left are on
 	}
 	g.Pick = here[strings.TrimSpace(g.Pick)]
-	if c := strings.TrimSpace(g.Classifier); c != "" {
-		if g.Classifier = place(c); g.Classifier == GroupPrefix+g.ID {
-			g.Classifier = ""
+	g.MapClassifiers(func(ref string) string {
+		if mapped := place(ref); mapped != GroupPrefix+g.ID {
+			return mapped
 		}
-	}
+		return ""
+	})
 	// a rule sends to a model the group names, or one its patterns match
 	// here
 	in := append(slices.Clone(g.Members), matchesIn(entries, g)...)
@@ -284,19 +423,26 @@ func importGroup(text string, over bool) (Imported, error) {
 			}
 		}
 		g.Auto, g.Hidden, g.Disabled = false, false, false
-		if err := SaveGroup(g); err != nil {
-			return res, err
-		}
-		res.ID, res.Name, res.Replaced = g.ID, g.Name, true
-		return res, nil
+		res.Replaced = true
+		return g, res, nil
 	}
 	g.Name, g.ID = freeGroupName(all, name, "")
 	g.Auto, g.Hidden, g.Disabled = false, false, false
-	if err := SaveGroup(g); err != nil {
-		return res, err
+	return g, res, nil
+}
+
+// MembersHere is how many of a shared group's members this jianmu has,
+// itself or as another provider's same model (memberHere): what the
+// gallery shows of each group.
+func MembersHere(members []string) int {
+	entries, all := providerEntries(), Groups()
+	n := 0
+	for _, m := range members {
+		if !IsPattern(m) && memberHere(entries, all, m) != "" {
+			n++
+		}
 	}
-	res.ID, res.Name = g.ID, g.Name
-	return res, nil
+	return n
 }
 
 // memberHere is what member m of a shared group is in this jianmu: m

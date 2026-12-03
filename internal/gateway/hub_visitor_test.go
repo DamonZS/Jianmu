@@ -48,6 +48,9 @@ func TestHubKeepsThisComputersOwnServersHere(t *testing.T) {
 		m := readMCP(t, hubPostAt(h, HubMCPAll, addr, toolsList, hdr...))
 		var out []string
 		for _, t := range m.Result.Tools {
+			if t.Name == hubCodeTool {
+				continue
+			}
 			out = append(out, strings.TrimSuffix(t.Name, hubSep+"do"))
 		}
 		slices.Sort(out)
@@ -77,6 +80,14 @@ func TestHubKeepsThisComputersOwnServersHere(t *testing.T) {
 		m := readMCP(t, hubPostAt(h, HubMCPAll, there, toolsCall(c.name+hubSep+"do", `{"action":"tabs"}`), c.auth...))
 		if m.Error == nil && !m.Result.IsError {
 			t.Errorf("%s ran for %s from there: %+v", c.name, c.auth[1][:12], m)
+		}
+		args, err := json.Marshal(map[string]string{"code": `return await tools["` + c.name + hubSep + `do"]({});`})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m = readMCP(t, hubPostAt(h, HubMCPAll, there, toolsCall(hubCodeTool, string(args)), c.auth...))
+		if m.Error == nil && !m.Result.IsError {
+			t.Errorf("code mode ran %s for a visitor not given it", c.name)
 		}
 	}
 	if got := f.ran(); len(got) != 0 {
@@ -182,6 +193,9 @@ func TestHubGivesAlmaItsHereOnlyServersNotAPage(t *testing.T) {
 		}
 		var out []string
 		for _, x := range readMCP(t, w).Result.Tools {
+			if x.Name == hubCodeTool {
+				continue
+			}
 			out = append(out, strings.TrimSuffix(x.Name, hubSep+"do"))
 		}
 		slices.Sort(out)

@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -285,6 +286,36 @@ func sessionManageRoutes(mux *http.ServeMux, w Windows) {
 	mux.HandleFunc("GET /api/sessions/search", func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		writeJSON(rw, searchSessions(r.Context(), q.Get("agent"), q.Get("q"), searchBudget))
+	})
+	mux.HandleFunc("GET /api/sessions/said", func(rw http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		limit, _ := strconv.Atoi(query.Get("limit"))
+		if limit <= 0 {
+			limit = 30
+		}
+		found, err := sessions.SearchSaid(r.Context(), sessions.NeedleOf(query.Get("q")), query.Get("agent"), min(limit, 100))
+		if err != nil && !errors.Is(err, sessions.ErrNoWords) {
+			fail(rw, err)
+			return
+		}
+		type hitJSON struct {
+			Agent string       `json:"agent"`
+			ID    string       `json:"id"`
+			Title string       `json:"title,omitempty"`
+			Hit   sessions.Hit `json:"hit"`
+		}
+		hits := make([]hitJSON, 0, len(found.Hits))
+		for _, match := range found.Hits {
+			session := match.Session
+			hits = append(hits, hitJSON{Agent: session.Agent, ID: session.ID, Title: session.Title, Hit: match.Hit})
+		}
+		writeJSON(rw, struct {
+			Hits    []hitJSON `json:"hits"`
+			Indexed int       `json:"indexed"`
+			Total   int       `json:"total"`
+			Listing bool      `json:"listing"`
+			Cut     bool      `json:"cut"`
+		}{hits, found.Indexed, found.Total, found.Listing, found.Cut})
 	})
 	// delete moves the sessions named to jianmu's trash, one by one; one
 	// still being written is left, and said so. One seen only through the

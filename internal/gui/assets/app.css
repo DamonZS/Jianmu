@@ -318,7 +318,9 @@ body.window .top.inrow .actions { margin-left: 0; }
 .top.cramped .seg button { padding: 0 8px; }
 .top.crowded .seg button { padding: 0 6px; font-size: 12px; }
 .top.crowded .brand { display: none; }
-body:not(.side-nav) #nav button[data-view="groups"], body.side-nav .rt-togroups { display: none; }
+/* Artifacts too: a tab of its own only in the sidebar, and Library's head
+   the way to it in the header's row (markNav) */
+body:not(.side-nav) #nav button:is([data-view="groups"], [data-view="artifacts"]), body.side-nav :is(.rt-togroups, .lib-toart) { display: none; }
 .top.packed .seg button { padding: 0 3px; font-size: 11.5px; }
 /* and when even that doesn't fit, the tabs scroll sideways rather than push the page wider */
 .top.packed .seg { min-width: 0; flex: 0 1 auto; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
@@ -342,7 +344,7 @@ body:not(.side-nav) #nav button[data-view="groups"], body.side-nav .rt-togroups 
     background: color-mix(in srgb, var(--bg) 86%, transparent);
     -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px);
   }
-  body.web:not(.panel) .top #nav > :is(.thumb, .tb-over), body.web:not(.side-nav, .panel) .top #nav > [data-view="groups"] { display: none; }
+  body.web:not(.panel) .top #nav > :is(.thumb, .tb-over), body.web:not(.side-nav, .panel) .top #nav > :is([data-view="groups"], [data-view="artifacts"]) { display: none; }
   body.web:not(.panel) .top #nav > button {
     flex: 1 1 0; min-width: 0; height: 50px; padding: 5px 2px 3px; border-radius: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -578,6 +580,7 @@ body:not(.side-nav) .side-toggle .st-pane { opacity: 0; }
 .nav-morph #nav button[data-view="agents"] { view-transition-name: nav-agents; }
 .nav-morph #nav button[data-view="sessions"] { view-transition-name: nav-sessions; }
 .nav-morph #nav button[data-view="library"] { view-transition-name: nav-library; }
+.nav-morph #nav button[data-view="artifacts"] { view-transition-name: nav-artifacts; }
 .nav-morph #nav button[data-view="providers"] { view-transition-name: nav-providers; }
 .nav-morph #nav button[data-view="routing"] { view-transition-name: nav-routing; }
 .nav-morph #nav button[data-view="groups"] { view-transition-name: nav-groups; }
@@ -637,7 +640,7 @@ body.window .view { padding: 2px max(0px, calc(16px - var(--bar, 0px))) 8px 16px
    stretch them alone edge to edge while the others sit in the middle (面条 on
    Discord): their tables and charts lay out by the room they get. Masking
    too, which stretched alone (refeccd on Discord) */
-body.window :is(#view-agents, #view-sessions, #view-providers, #view-routing, #view-groups, #view-gateway, #view-usage, #view-masking, #view-library, #view-plugins, #view-settings) { padding-left: max(16px, calc(50% - 600px)); padding-right: max(0px, calc(max(16px, calc(50% - 600px)) - var(--bar, 0px))); }
+body.window :is(#view-agents, #view-sessions, #view-providers, #view-routing, #view-groups, #view-gateway, #view-usage, #view-masking, #view-library, #view-artifacts, #view-plugins, #view-settings) { padding-left: max(16px, calc(50% - 600px)); padding-right: max(0px, calc(max(16px, calc(50% - 600px)) - var(--bar, 0px))); }
 /* a view takes focus (tabIndex -1) only so the keys scroll it after a click;
    a ring round the whole list there marks nothing a reader can act on (#1601) */
 .view:focus { outline: none; }
@@ -4078,6 +4081,10 @@ input.words.compact-num { flex: none; width: 76px; font-variant-numeric: tabular
 /* the masking rules' add row: its words in full, then on a line of their
    own a name, prefix or regex, the match taking the room left, Add */
 .row.pref.rule-row { flex-wrap: wrap; row-gap: 8px; }
+/* three channels: the switch goes under its name when the row is narrow */
+.row.pref.update-channel-row { flex-wrap: wrap; row-gap: 8px; }
+.row.pref.update-channel-row .who { flex: 1 1 14em; min-width: 0; }
+.prefs .row.pref.update-channel-row .val { max-width: 100%; }
 .row.pref.rule-row .who { flex: 1 1 100%; }
 .row.pref.rule-row .sub { white-space: normal; }
 /* Busy models last: six choices don't fit beside their words in a phone-wide
@@ -5066,6 +5073,11 @@ body.window .row + .row.agent.conn > .who { min-height: 41px; } /* the line abov
 .ag-hint { font-size: 12px; color: var(--muted); }
 .ag-tier { width: 70px; flex: none; font-size: 12px; color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-vl .field.ag-pick { width: 220px; justify-content: flex-start; }
+.ag-aux-list { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 220px); align-items: center; gap: 4px 8px; }
+.ag-aux-list > .ag-vl { display: contents; }
+.ag-aux-list .ag-tier { width: auto; white-space: normal; }
+.ag-aux-list .field.ag-pick { width: auto; min-width: 0; }
+.ag-aux-list .field.ag-pick > .k { display: none; }
 .ag-vl .field.ag-eff { flex: none; }
 /* the subagents' effort, while they are on Claude Code's pick: Default, dimmed, as a macOS control that can't be used yet */
 .ag-vl .field.ag-eff:disabled, .ag-vl .field.ag-eff:disabled:hover { background: var(--pill); opacity: .5; cursor: default; }

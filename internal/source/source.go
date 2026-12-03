@@ -40,7 +40,8 @@ var China = func() bool { return settings.Load().ChinaMirror }
 // "" when there is none. Only mirrors that serve the same bytes as the
 // official address: npmmirror for npm's registry and Bun's releases (whose
 // zips are checked against Bun's checksums all the same), jsDelivr for the
-// community repo's plugin list, hf-mirror for the masking models. Never a proxy such as gh-proxy, which
+// community repo's plugin list and Claude's official marketplace,
+// hf-mirror for the masking models. Never a proxy such as gh-proxy, which
 // would hand jianmu whatever it liked.
 func chinaFirst(raw string) string {
 	u, err := url.Parse(raw)
@@ -57,6 +58,11 @@ func chinaFirst(raw string) string {
 	case "huggingface.co":
 		return modelMirror(u)
 	case "raw.githubusercontent.com":
+		if rest, ok := strings.CutPrefix(u.EscapedPath(), "/anthropics/claude-plugins-official/"); ok {
+			if ref, path, ok := strings.Cut(rest, "/"); ok && ref != "" && path != "" && u.RawQuery == "" {
+				return "https://cdn.jsdelivr.net/gh/anthropics/claude-plugins-official@" + ref + "/" + path
+			}
+		}
 		// /DamonZS/jianmu-commonity/<branch>/<path>
 		if rest, ok := strings.CutPrefix(u.EscapedPath(), "/DamonZS/jianmu-commonity/"); ok {
 			if ref, path, ok := strings.Cut(rest, "/"); ok && ref != "" && path != "" && u.RawQuery == "" {

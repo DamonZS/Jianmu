@@ -979,12 +979,17 @@ var filesHook func()
 
 func allFiles() []file { return allFilesWith(&allKept[0], zcodeFiles) }
 
+var fullPasses atomic.Int64
+
+func FullPasses() int64 { return fullPasses.Load() }
+
 // allFilesForTitles is allFiles with ZCode's sessions listed from their own
 // rows alone: a name poll needs titles, not every message counted
 // (zcodeFiles joins them for a session's size and last activity).
 func allFilesForTitles() []file { return allFilesWith(&allKept[1], zcodeTitleFiles) }
 
 func allFilesWith(kept *filesKept, zcode func() []file) []file {
+	fullPasses.Add(1)
 	if filesHook != nil {
 		filesHook()
 	}
@@ -992,7 +997,7 @@ func allFilesWith(kept *filesKept, zcode func() []file) []file {
 	lists = append(lists, openCodeFiles(), piFiles(), raftFiles(), cindyFiles(), wslFiles("pi", "raft", "omp", "kimi"), zcode())
 	lists = append(lists, dshFiles(), clineFiles(), ccFiles("qoder", QoderDir("qoder")), ccFiles("qoder-cn", QoderDir("qoder-cn")),
 		grokFiles(), workbuddyFiles(), workbuddyAIFiles(), codebuddyFiles(), droidFiles(), ompFiles(), cursorFiles(), hermesFiles(), almaFiles(), kimiFiles(), agyFiles(),
-		antigravityFiles()) // #2190
+		antigravityFiles(), devinFiles()) // #2190
 	// each lister asked Reads already; a file listed under another
 	// agent's name is held to that agent too
 	return allowed(kept.distinct(lists...))
@@ -1085,6 +1090,11 @@ func Dirs() []string {
 	}
 	out := ClaudeDirs()
 	out = append(out, CodexDirs()...)
+	for _, dir := range DevinCLIDirs() {
+		if fileExists(filepath.Join(dir, "sessions.db")) || dirOK(filepath.Join(dir, "sessions")) {
+			out = append(out, dir)
+		}
+	}
 	var named []os.FileInfo
 	for _, d := range []struct{ dir, sessions string }{
 		{OpenCodeDir(), OpenCodeDir()},
@@ -1965,8 +1975,9 @@ func pricer() func(string) *catalog.Price {
 	}
 }
 
-// Reset forgets the kept parses, in memory only.
+// Reset forgets the kept parses in memory and closes the conversation index.
 func Reset() {
+	ForgetSaid()
 	desktopTitles.Lock()
 	desktopTitles.names, desktopTitles.last = nil, nil
 	desktopTitles.Unlock()
@@ -2276,6 +2287,8 @@ func parserFor(agent string) sessionParser {
 		return sessionParser{whole: parseHermes}
 	case "alma":
 		return sessionParser{whole: parseAlma}
+	case "devin":
+		return sessionParser{whole: parseDevin}
 	case "opencode", "zcode":
 		return sessionParser{whole: parseOpenCode}
 	case "dsh":

@@ -23,12 +23,16 @@ import (
 // this nor keySlotRoutes fails TestKeySlotEveryRoute, so a new one is
 // judged.
 var keySlotFree = []string{
+	"POST " + ArtifactPagePath + "{ref}/_api/db",
+	"POST " + ArtifactPagePath + "{ref}/_api/upload",
+	"POST " + ArtifactPagePath + "{ref}/_api/assets",
+	"POST " + ArtifactPagePath + "{ref}/_api/files",
 	"POST /api/show", "POST /v1/jianmu/usage/requests", "POST " + provider.RemoteRefreshPath,
 	"POST " + provider.RemoteCodexResetPath, "POST " + StatuslinePath, "POST " + KeysPath,
 	"DELETE " + KeysPath + "/{id}", "POST " + OIDCKeysPath, "POST " + provider.RemoteProvePath,
 	"POST " + RestartPath, "POST " + provider.RemoteUpdatePath, "POST /v1/messages/count_tokens",
 	"POST " + claudeMCPPath + "{token}", "/mcp/{name}", "/mcp/run/{name}", SearchMCPPath, VisionMCPPath,
-	ImageMCPPath, BrowserMCPPath, MemoryMCPPath, ImageMCPFiles + "{name}", ToolsMCPPath, ToolsMCPOne + "{plugin}",
+	ImageMCPPath, BrowserMCPPath, MemoryMCPPath, ArtifactsMCPPath, SessionsMCPPath, ImageMCPFiles + "{name}", ToolsMCPPath, ToolsMCPOne + "{plugin}",
 	HubMCPPath + "{agent}", HubMCPAll, "/", "POST " + joinData, AdminPath,
 }
 
@@ -40,7 +44,7 @@ func TestKeySlotEveryRoute(t *testing.T) {
 	mux := New().routes()
 	for _, p := range mux.patterns {
 		_, held := keySlotRoutes[p]
-		free := slices.Contains(keySlotFree, p) || strings.HasPrefix(p, "GET ") || strings.HasPrefix(p, "OPTIONS ")
+		free := slices.Contains(keySlotFree, p) || strings.HasPrefix(p, "GET ") && p != "GET /v1/realtime" && p != "GET /realtime" || strings.HasPrefix(p, "OPTIONS ")
 		if held == free {
 			t.Errorf("route %q is in neither keySlotRoutes nor keySlotFree, or in both: say whether a gateway key's MaxConcurrency holds it", p)
 		}

@@ -185,6 +185,7 @@ func TestGatewayModeListsNoOwnSessions(t *testing.T) {
 		t.Fatalf("gateway mode: the gateway's Markdown: %s", b)
 	}
 	ownLeft("search", ok("GET", "/api/sessions/search?agent=claude&q=secret", ""))
+	ownLeft("search across agents", ok("GET", "/api/sessions/said?q=secret&limit=100", ""))
 	if b := ok("GET", "/api/sessions/search?agent=pi&q=remotely", ""); !strings.Contains(b, remote) {
 		t.Fatalf("gateway mode: search leaves out the gateway's session: %s", b)
 	}

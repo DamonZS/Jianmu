@@ -2,6 +2,55 @@
 
 With the Library's switch "MCP router" on (#2679, @minggang123 on X), each agent is given one MCP server, `jianmu`, in place of the Library's MCP servers ticked for it. jianmu serves it at `/mcp/jianmu/hub/<agent>` (Streamable HTTP) and hands each call on to the Library server behind it. Any other app (Cursor, VS Code, Windsurf, an app on another computer) connects at `/mcp/jianmu/hub`, which serves every server in the Library (but one turned off, `ServerOn`, or a plugin's server hidden from agents). A server written once is then set up once, for every agent and app, and a command server runs once, not once in each. The servers themselves are the [Library](library.md)'s; the endpoint is the gateway's, guarded as [Plugin tools](plugin-tools.md)' `/mcp/jianmu/tools` is. The switch is off by default.
 
+## Code mode
+
+When at least one tool is available to the caller, the router also lists
+`run_code {code, args?, save_as?}`. Its JavaScript is the body of an async function; `tools`
+exposes the caller's tools by router name. Only its returned value and console
+output reach the caller. `settings.RouterNoCode` disables listing and execution;
+it is local to this computer and retained by settings saves and synchronization.
+There is no Library UI switch for this setting yet.
+
+[`hub_code.go`](../../internal/gateway/hub_code.go) resolves each call through
+the existing router lookup and `hubCall`: agent and project selection, visitor
+separation, gateway key permissions, roots and per-tool request logging still
+apply. Code mode grants no additional tool access. Each script permits at most
+100 calls, eight concurrent calls and 50 seconds. Returned text and console logs
+are each truncated at 40,000 bytes; MCP content blocks retain their existing
+representation, with each text block truncated separately.
+
+[`coderun`](../../internal/coderun/helper.go) starts this binary's internal
+`run-code-helper` command before CLI initialization. The helper has no JavaScript
+filesystem, network, process or timer APIs. Its heap growth is watched against
+512 MiB; this is a sampled heap guard, not an OS memory reservation or hard
+memory ceiling. The parent kills the helper two seconds after its deadline,
+including builtins that cannot observe interpreter interruption, and cancels
+outstanding tool calls. This isolates interpreter failures in another process;
+it is not an OS privilege sandbox. Tool callbacks execute in the parent under
+the original request's authority.
+
+For a local agent, Library skills with a `code.js` beside `SKILL.md` are async
+functions on `skills`, by name and with `-` replaced by `_`. Their default
+export receives one object of arguments and uses the same authorized tools.
+Only skills given to that agent, including project additions and exclusions,
+are available; skills turned off here are excluded. The local all-apps address
+gets every enabled skill with code. Other imports or exports are unsupported;
+invalid skills report their error when called. Skill execution shares the
+script's process, deadline and call limits.
+
+`args` is the script's global input object. A local agent can explicitly request
+`save_as {name, description}` to save successful code as a new Library skill,
+with `SKILL.md` and `code.js`, given to that agent. Failed or stopped scripts
+are never saved. Existing skills and folders are refused; saving errors are
+reported alongside the execution result, including resource content. Code files
+are limited to 256 KiB for reading and saving. Pages and remote visitors receive
+no local skill code and cannot use `save_as`; ordinary tool execution retains
+the existing visitor and key restrictions. Saving requires the user's permission
+to write local files; successful execution alone is not permission to save.
+
+Focused verification: `go test ./internal/gateway -run 'TestHub|TestKeyMCP|TestMCP'`
+and `go test ./internal/settings ./internal/settingsapi ./internal/coderun`.
+
 ## Responsibilities and sources of truth
 
 | Part | Responsibility | Source |

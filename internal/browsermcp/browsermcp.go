@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -68,6 +69,26 @@ func RunMemory(args []string) error {
 	}
 	wd, _ := os.Getwd()
 	return serveMemory(os.Stdin, os.Stdout, gatewayBase(), wd)
+}
+
+func RunSessions(args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("jianmu mcp sessions takes no arguments")
+	}
+	return relay(os.Stdin, &bridge{base: gatewayBase(), path: gateway.SessionsMCPPath, title: "Jianmu Sessions", client: &http.Client{Timeout: time.Minute}, out: os.Stdout})
+}
+
+func RunArtifacts(args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("jianmu mcp artifacts takes no arguments")
+	}
+	wd, _ := os.Getwd()
+	return serveArtifacts(os.Stdin, os.Stdout, gatewayBase(), wd)
+}
+
+func serveArtifacts(in io.Reader, out io.Writer, base, wd string) error {
+	b := &bridge{base: base, path: gateway.ArtifactsMCPPath, title: "Jianmu Artifacts", client: &http.Client{Timeout: 2 * time.Minute}, out: out, most: 96 << 20}
+	return relay(in, withFolder(b, wd))
 }
 
 func gatewayBase() string {
@@ -112,9 +133,15 @@ func serveVision(in io.Reader, out io.Writer, base string) error {
 // the folder the agent started this in, and the client name its
 // initialize gave.
 func serveMemory(in io.Reader, out io.Writer, base, wd string) error {
+	b := &bridge{base: base, path: gateway.MemoryMCPPath, title: "Jianmu Memory", client: &http.Client{Timeout: time.Minute}, out: out}
+	return relay(in, withFolder(b, wd))
+}
+
+// withFolder sends b's messages with wd and the client name its
+// initialize gave.
+func withFolder(b *bridge, wd string) *bridge {
 	var mu sync.Mutex
 	client := ""
-	b := &bridge{base: base, path: gateway.MemoryMCPPath, title: "Jianmu Memory", client: &http.Client{Timeout: time.Minute}, out: out}
 	b.fix = func(body []byte) []byte {
 		// read in order, before the calls after it are passed on
 		if name := clientName(body); name != "" {
@@ -134,7 +161,7 @@ func serveMemory(in io.Reader, out io.Writer, base, wd string) error {
 			h.Set(gateway.MemoryClientHeader, client)
 		}
 	}
-	return relay(in, b)
+	return b
 }
 
 // clientName is the client's name an initialize message gives, "" for
@@ -176,7 +203,7 @@ func imageFrom(b []byte, wd string) []byte {
 	}
 	image = strings.TrimSpace(image)
 	low := strings.ToLower(image)
-	if image == "" || filepath.IsAbs(image) || strings.HasPrefix(image, "~") || strings.Contains(low[:min(len(low), 12)], ":") {
+	if image == "" || filepath.IsAbs(image) || runtime.GOOS == "windows" && strings.HasPrefix(image, `\`) || strings.HasPrefix(image, "/") || strings.HasPrefix(image, "~") || strings.Contains(low[:min(len(low), 12)], ":") {
 		return b // absolute, the home's, or a URL (data:, http:, file:) or a drive (C:)
 	}
 	a["image"], _ = json.Marshal(filepath.Join(wd, image))

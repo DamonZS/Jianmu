@@ -5,11 +5,24 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 
+	"github.com/DamonZS/Jianmu/internal/groupshare"
 	"github.com/DamonZS/Jianmu/internal/provider"
 )
+
+func groupView(link string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(link))
+	if err != nil || !(strings.EqualFold(u.Scheme, provider.Scheme) || strings.EqualFold(u.Scheme, "magpie")) {
+		return "", false
+	}
+	if id := groupshare.LinkID(link); id != "" {
+		return "groups&shared=" + id, true
+	}
+	return "", false
+}
 
 // An import link (jianmu://import?…, see provider.ParseImport) is parsed
 // here, parked under a random id, and the window opens on the Providers tab
@@ -47,7 +60,7 @@ func stashImport(link string) string {
 // ImportLink is the link among a launch's arguments, if any.
 func ImportLink(args []string) string {
 	for _, a := range args {
-		if strings.HasPrefix(strings.ToLower(a), provider.Scheme+":") {
+		if strings.HasPrefix(strings.ToLower(a), provider.Scheme+":") || strings.HasPrefix(strings.ToLower(a), "magpie://group") {
 			return a
 		}
 	}

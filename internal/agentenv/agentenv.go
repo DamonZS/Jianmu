@@ -28,6 +28,7 @@ package agentenv
 // Vars are the variables, by the agent they belong to. A sandbox clears all
 // of them, and sets back the ones its own fixtures need.
 var Vars = []string{
+	"JIANMU_SHARE_SITE",
 	// Claude Code, Codex and Copilot CLI
 	"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "COPILOT_PROVIDERS_CONFIG",
 	// Claude Code's temp folder, the images its sessions were given
@@ -36,6 +37,8 @@ var Vars = []string{
 	"JIANMU_ZED_BIN", "JIANMU_ZED_CONFIG_DIR", "JIANMU_ZED_PROCESS_NAMES",
 	// Codex's state database, when it is kept apart from CODEX_HOME
 	"CODEX_SQLITE_HOME",
+	// Devin's session database folder
+	"DEVIN_SESSIONS_DIR",
 	// Gemini CLI's session/config home
 	"GEMINI_CLI_HOME",
 	// Antigravity's gateway, which wins over its settings.json
@@ -150,6 +153,9 @@ var Vars = []string{
 	// cargo's folder, whose bin holds an rtk cargo installed: the Library
 	// finds rtk there and upgrades it with cargo (cargoBins)
 	"CARGO_HOME",
+	// claude-mem's data folder, its claude-mem.db in it, which the Memory
+	// page imports from (internal/claudemem); ~/.claude-mem without it
+	"CLAUDE_MEM_DATA_DIR",
 	// Google Cloud's credentials file and gcloud's folder, which Vertex AI's
 	// tokens are minted from (and Gemini CLI's own, on Vertex AI)
 	"GOOGLE_APPLICATION_CREDENTIALS", "CLOUDSDK_CONFIG",
@@ -161,7 +167,8 @@ var Vars = []string{
 // OPENCODE_DB in OpenCode's data folder), which a relative value is meant
 // for.
 var NotPaths = map[string]bool{
-	"PI_PROFILE": true, "OMP_PROFILE": true,
+	"JIANMU_SHARE_SITE": true,
+	"PI_PROFILE":        true, "OMP_PROFILE": true,
 	"WINDSURF_API_SERVER_URL": true, "ZCODE_CREDENTIAL_SECRET": true,
 	"PI_CONFIG_DIR": true, "OPENCODE_DB": true,
 	"STEPCODE_CONFIG_DIR": true,

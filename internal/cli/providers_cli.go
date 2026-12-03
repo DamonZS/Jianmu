@@ -8,6 +8,7 @@ import (
 	"log"
 	"maps"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -67,7 +68,8 @@ const providerUsage = `usage:
                                           patience=default, 1m
                                           socket=auto sends its Responses turns over the Responses WebSocket,
                                           over HTTP when it can't, and over HTTP alone for 10m once the host
-                                          refuses it; socket=on tries it every turn; socket=off, the default
+                                          refuses it; socket=on tries it every turn; socket=off uses HTTP;
+                                          socket=default is auto on https://api.openai.com, off elsewhere
                                           errors=pass sends the agent its errors as the vendor sent them:
                                           asked once, nothing read into them, no other provider tried;
                                           errors=jianmu, the default, has jianmu handle them
@@ -97,10 +99,11 @@ const providerUsage = `usage:
   jianmu provider account-cap <id> <account> --window <name> --amount <n|off>
                                           a fixed amount of a window counted in a unit (e.g. "Daily credits" 300),
                                           by the vendor's count, spending outside jianmu included
-  jianmu provider pool <id> [--accounts a,b,…] [--cap percent|off] [--stop on|off] [--careful on|off]
+  jianmu provider pool <id> [--accounts a,b,… [--for 7d]] [--cap percent|off] [--stop on|off] [--careful on|off]
                                           a subscription's accounts as one pool: which are in use and in what order,
                                           each one's cap, --stop: answer 429 at the caps rather than go on to the
-                                          fallbacks, --careful: read usage again near a cap, holding what can't be read
+                                          fallbacks, --careful: read usage again near a cap, holding what can't be read,
+                                          --for: the accounts left out are used again after that long (7d, 12h)
   jianmu provider account-concurrency <id> [account|key [n|off|default]]
                                           how many requests one account or key has out at once, over every model,
                                           routing group and agent: its own, off for none, default for the provider's
@@ -121,6 +124,9 @@ const providerUsage = `usage:
                                           how many may wait for each account or key past its limit, and how long;
                                           past either a request is turned away with a 429 (0: no bound)
   jianmu provider rpm <id> [n|off]        how many requests each account or key sends the vendor in any minute;
+
+  jianmu provider sessions <id> [n|off]   how many conversations each account or key serves at once;
+                                          a new one goes to the next account; 30 idle minutes frees one
                                           one more waits for room, up to 2 minutes, then is turned away with a 429
   jianmu provider at-once <id> [n|off|default]
                                           how many of its accounts or keys take requests at the same time, the first
@@ -678,6 +684,8 @@ func providerCmd(args []string) error {
 		return queueCmd(rest)
 	case "rpm":
 		return rpmCmd(rest)
+	case "sessions":
+		return sessionLimitCmd(rest)
 	case "at-once", "accounts-at-once":
 		return atOnceCmd(rest)
 	case "refresh-every":
@@ -928,6 +936,8 @@ func showProviderAsking(p provider.Provider, ask bool) error {
 	}
 	if p.Socket != "" {
 		kv("socket", p.Socket)
+	} else if p.SocketByDefault() {
+		kv("socket", "auto (default)")
 	}
 	switch {
 	case p.Account != nil:
@@ -1295,7 +1305,7 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 			// refuses it to HTTP for a while, on tries it every turn
 			s, ok := provider.ParseSocket(v)
 			if !ok {
-				return fmt.Errorf("socket=auto|on|off, not %q", v)
+				return fmt.Errorf("socket=auto|on|off|default, not %q", v)
 			}
 			p.Socket = s
 		case "patience":
@@ -1424,7 +1434,7 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 			if err != nil {
 				return err
 			}
-			if r == provider.Manual || r == provider.Cheapest || r == provider.FreeExpiring {
+			if r == provider.Manual || r == provider.Cheapest || r == provider.FreeExpiring || r == provider.FreeCheapest {
 				// cheap: its keys and accounts all bill the provider's one
 				// price, so there is nothing to weigh; expiring weighs
 				// several subscriptions' free quota, a group's members
@@ -1471,7 +1481,7 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 			return fmt.Errorf("unknown field %q\n\n%s", k, providerUsage)
 		}
 	}
-	if p.Socket != "" && !p.TakesSocket() {
+	if p.Socket != "" && p.Socket != provider.SocketOff && !p.TakesSocket() {
 		return fmt.Errorf("socket=%s: %s has no Responses API of its own to speak a WebSocket to; only a provider with responses= and a key can", p.Socket, p.Name)
 	}
 	if p.NativeCompaction && !p.CarriesCompaction() {
@@ -1682,6 +1692,9 @@ func importCmd(args []string) error {
 	}
 	if link == "" {
 		return errors.New("jianmu import [-y] 'jianmu://import?…'")
+	}
+	if u, err := url.Parse(link); err == nil && (strings.EqualFold(u.Scheme, provider.Scheme) || strings.EqualFold(u.Scheme, "magpie")) && strings.EqualFold(u.Host, "group") {
+		return groupImportCmd([]string{link})
 	}
 	p, err := provider.ParseImport(link)
 	if err != nil {
@@ -2089,6 +2102,38 @@ func queueCmd(rest []string) error {
 // rpmCmd shows, or sets, how many requests each of a provider's accounts
 // or keys sends the vendor in any minute (coeo91 on Discord: OpenRouter's
 // free models take 20).
+func sessionLimitCmd(rest []string) error {
+	if len(rest) < 1 || len(rest) > 2 {
+		return fmt.Errorf("jianmu provider sessions <id> [n|off]")
+	}
+	p, err := provider.Find(rest[0])
+	if err != nil {
+		return err
+	}
+	if len(rest) > 1 {
+		n := 0
+		switch value := strings.ToLower(strings.TrimSpace(rest[1])); value {
+		case "off", "none", "no", "-":
+		default:
+			if n, err = strconv.Atoi(value); err != nil {
+				return fmt.Errorf("conversations at once is a whole number, or off, not %q", rest[1])
+			}
+		}
+		if err := provider.SetSessions(p.ID, n); err != nil {
+			return err
+		}
+		if p, err = provider.Find(p.ID); err != nil {
+			return err
+		}
+	}
+	if n := p.SessionLimit(); n > 0 {
+		fmt.Printf("%s · each account or key: at most %d conversations at once\n", p.Name, n)
+	} else {
+		fmt.Printf("%s · each account or key: no limit on conversations at once\n", p.Name)
+	}
+	return nil
+}
+
 func rpmCmd(rest []string) error {
 	if len(rest) < 1 || len(rest) > 2 {
 		return fmt.Errorf("jianmu provider rpm <id> [n|off]")

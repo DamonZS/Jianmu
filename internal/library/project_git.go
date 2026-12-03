@@ -201,21 +201,21 @@ func (p *Project) writeExclude(g gitWhere, entries []string) error {
 // stripBlock is s without the lines from begin to ignoreEnd, and the blank
 // line left before them.
 func stripBlock(s, begin string) string {
-	var out []string
-	in := false
-	for _, line := range strings.Split(s, "\n") {
-		switch t := strings.TrimSpace(line); {
-		case t == begin:
-			in = true
-		case in && t == ignoreEnd:
-			in = false
-		case !in:
-			out = append(out, line)
+	start, offset := -1, 0
+	for _, line := range strings.SplitAfter(s, "\n") {
+		switch strings.TrimSpace(line) {
+		case begin:
+			start = offset
+		case ignoreEnd:
+			if start >= 0 {
+				before := s[:start]
+				if strings.HasSuffix(before, "\n\n") {
+					before = strings.TrimSuffix(before, "\n")
+				}
+				return before + s[offset+len(line):]
+			}
 		}
+		offset += len(line)
 	}
-	r := strings.TrimRight(strings.Join(out, "\n"), "\n")
-	if r != "" {
-		r += "\n"
-	}
-	return r
+	return s
 }

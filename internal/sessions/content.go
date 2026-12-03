@@ -70,9 +70,16 @@ func (c *Content) add(input bool, p Part) bool {
 
 // keep is a part trimmed and cut to what one may be, unless it says nothing.
 func keep(p Part) (Part, bool) {
+	return keepAs(p, false)
+}
+
+func keepAs(p Part, whole bool) (Part, bool) {
 	p.Text = strings.TrimSpace(p.Text)
 	if p.Text == "" {
 		return p, false
+	}
+	if whole {
+		return p, true
 	}
 	if n := utf8.RuneCountInString(p.Text); n > partMax {
 		r := []rune(p.Text)

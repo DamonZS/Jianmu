@@ -23,6 +23,12 @@ import (
 // version is dropped for Stable's, never restarted into. A save from a
 // page that doesn't send the channel keeps it.
 func TestUpdateChannelSwitch(t *testing.T) {
+	for _, channel := range []string{settings.UpdateStable, settings.UpdateDaily} {
+		t.Run(channel, func(t *testing.T) { testUpdateChannelSwitch(t, channel) })
+	}
+}
+
+func testUpdateChannelSwitch(t *testing.T, channel string) {
 	sandboxHome(t)
 	body := []byte("new jianmu")
 	sum := sha256.Sum256(body)
@@ -34,7 +40,7 @@ func TestUpdateChannelSwitch(t *testing.T) {
 			return
 		}
 		v := "0.1.12"
-		if r.URL.Query().Get("channel") == "stable" {
+		if r.URL.Query().Get("channel") == channel {
 			v = "0.1.11"
 		}
 		json.NewEncoder(w).Encode(update.Release{Version: v, Notes: "- faster", Assets: map[string]update.Asset{
@@ -84,9 +90,9 @@ func TestUpdateChannelSwitch(t *testing.T) {
 	}
 
 	// Stable: asked again at once, 0.1.12's download dropped for 0.1.11's
-	save(`{"theme":"light","updateChannel":"stable"}`)
-	if settings.Load().UpdateChannel != settings.UpdateStable {
-		t.Fatal("stable wasn't saved")
+	save(fmt.Sprintf(`{"theme":"light","updateChannel":%q}`, channel))
+	if settings.Load().UpdateChannel != channel {
+		t.Fatal("channel wasn't saved")
 	}
 	for range 500 {
 		if downloads.Load() == 2 {
@@ -106,7 +112,7 @@ func TestUpdateChannelSwitch(t *testing.T) {
 
 	// a save without the channel keeps it
 	save(`{"theme":"dark"}`)
-	if got := settings.Load().UpdateChannel; got != settings.UpdateStable {
+	if got := settings.Load().UpdateChannel; got != channel {
 		t.Fatalf("a save without updateChannel set it to %q", got)
 	}
 	// a check on Stable keeps the download
@@ -117,7 +123,7 @@ func TestUpdateChannelSwitch(t *testing.T) {
 	// a value the channel doesn't have is refused
 	rec := httptest.NewRecorder()
 	Handler(nil, nil).ServeHTTP(rec, httptest.NewRequest("POST", "/api/settings", strings.NewReader(`{"updateChannel":"beta"}`)))
-	if rec.Code == 200 || settings.Load().UpdateChannel != settings.UpdateStable {
+	if rec.Code == 200 || settings.Load().UpdateChannel != channel {
 		t.Fatalf("beta: %d, saved %q", rec.Code, settings.Load().UpdateChannel)
 	}
 }
@@ -137,6 +143,17 @@ func TestWhatsNewKeyedByChannel(t *testing.T) {
 	}
 	if got := notesKey("zh"); got != "zh|stable" {
 		t.Fatalf("stable: %q", got)
+	}
+	s.UpdateChannel = settings.UpdateDaily
+	if err := settings.Save(s); err != nil {
+		t.Fatal(err)
+	}
+	if got := notesKey("zh"); got != "zh|daily" {
+		t.Fatalf("daily: %q", got)
+	}
+	s.UpdateChannel = settings.UpdateStable
+	if err := settings.Save(s); err != nil {
+		t.Fatal(err)
 	}
 	t.Setenv("JIANMU_NOTES_FEED", "http://127.0.0.1:1/") // never the real one
 	oldV := Version
@@ -241,8 +258,11 @@ func TestStableUpToDateNamesNewest(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
 		v := "0.1.13"
-		if r.URL.Query().Get("channel") == "stable" {
+		switch r.URL.Query().Get("channel") {
+		case "stable":
 			v = "0.1.11"
+		case "daily":
+			v = "0.1.12"
 		}
 		json.NewEncoder(w).Encode(update.Release{Version: v})
 	}))
@@ -283,6 +303,17 @@ func TestStableUpToDateNamesNewest(t *testing.T) {
 	if j := row(); j["state"] != "latest" || j["channel"] != "stable" || j["newest"] != nil {
 		t.Fatalf("stable, the newest installed: %v", j)
 	}
+	// Daily (fishmagic80 on X): the same, under its own name
+	channel(settings.UpdateDaily)
+	Version = "0.1.12"
+	if j := row(); j["state"] != "latest" || j["channel"] != "daily" || j["newest"] != "0.1.13" {
+		t.Fatalf("daily, 0.1.13 out: %v", j)
+	}
+	Version = "0.1.11"
+	if j := row(); j["state"] != "available" || j["latest"] != "0.1.12" || j["channel"] != "daily" {
+		t.Fatalf("daily, behind it: %v", j)
+	}
+	Version = "0.1.13"
 	channel("")
 	before := asked.Load()
 	if j := row(); j["state"] != "latest" || j["channel"] != nil || j["newest"] != nil || asked.Load()-before != 1 {

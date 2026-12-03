@@ -152,6 +152,7 @@ func hermesIn(at place) *Agent {
 			// the entry of jianmu's the model is under, at the address
 			// for its API
 			ep := getKey("model.provider")
+			ep = hermesProviderName(ep)
 			mode, _ := hermesModeIn(path, ep)
 			get := func(k string) (string, bool) {
 				v, ok := edit.GetYAML(path, "providers."+ep+"."+k)
@@ -246,6 +247,7 @@ func hermesIn(at place) *Agent {
 		}},
 	}
 	a.Fields = append(a.Fields, hermesProfileFields(at, dir)...)
+	a.Fields = append(a.Fields, hermesAuxFields(at, path)...)
 	a.through = func(prefix string) error { return hermesThrough(at, dir, path, prefix) }
 	return a
 }
@@ -752,7 +754,12 @@ type hermesProviderEntry struct {
 const hermesAnthropicID = jianmuID + "-anthropic"
 
 // hermesOurs is whether a model.provider is one of jianmu's entries
-func hermesOurs(p string) bool { return p == jianmuID || p == hermesAnthropicID }
+func hermesProviderName(p string) string { return strings.TrimPrefix(p, "custom:") }
+
+func hermesOurs(p string) bool {
+	p = hermesProviderName(p)
+	return p == jianmuID || p == hermesAnthropicID
+}
 
 // hermesMode is each entry's api_mode as jianmu writes it
 var hermesMode = map[string]string{jianmuID: "chat_completions", hermesAnthropicID: "anthropic_messages"}
@@ -919,13 +926,14 @@ func hermesPut(at place, path string, add bool) error {
 // when it is no longer served best on Messages.
 func hermesReroute(path string) error {
 	m := hermesModelOf(path)
-	if !hermesOurs(m.Provider) || m.Default == "" {
-		return nil
+	if hermesOurs(m.Provider) && m.Default != "" {
+		if to := hermesRoute(path, m.Default); to != m.Provider {
+			if err := edit.SetYAML(path, edit.KV{Path: "model.provider", Value: to}); err != nil {
+				return err
+			}
+		}
 	}
-	if to := hermesRoute(path, m.Default); to != m.Provider {
-		return edit.SetYAML(path, edit.KV{Path: "model.provider", Value: to})
-	}
-	return nil
+	return hermesAuxReroute(path)
 }
 
 // hermesUnwireEntries takes jianmu's entries out of the config at path

@@ -13,6 +13,7 @@ import (
 	"github.com/DamonZS/Jianmu/internal/access"
 	"github.com/DamonZS/Jianmu/internal/agent"
 	"github.com/DamonZS/Jianmu/internal/gateway"
+	"github.com/DamonZS/Jianmu/internal/groupshare"
 	"github.com/DamonZS/Jianmu/internal/provider"
 	"github.com/DamonZS/Jianmu/internal/settings"
 )
@@ -56,6 +57,13 @@ type groupsJSON struct {
 	// Imported: import's answer, the group added and what of the text
 	// this jianmu has none of (provider.ImportGroup)
 	Imported *provider.Imported `json:"imported,omitempty"`
+	// Published: publish's answer, the group's link on usejianmu.ai
+	// (groupshare.Publish)
+	Published *groupshare.Mine `json:"published,omitempty"`
+	// Links: the groups the user shared on usejianmu.ai, by id here; From:
+	// those imported from one there, the shared group's id and version
+	Links map[string]groupshare.Mine `json:"links"`
+	From  map[string]groupshare.From `json:"from"`
 	// Accounts: by provider id, the accounts and keys a group may be held
 	// to (Group.Accounts), as a gateway key's list has them (#905): each
 	// provider with more than one, or one a group names already
@@ -357,6 +365,7 @@ func groupsState() groupsJSON {
 	out := groupsJSON{Groups: []groupJSON{}, Models: []modelRef{}, Pools: []poolJSON{}, Deciders: []modelRef{}, Drawers: []modelRef{}, Found: provider.AutoGroupsOn(), Templates: provider.Templates(),
 		Clock: clockJSON{Zone: provider.LocalZone(), Offset: offset}}
 	def := settings.Load()
+	out.Links, out.From = groupshare.Shared(), groupshare.Sources()
 	out.Defaults = groupDefaultsJSON{Sink: def.GroupSink, FirstToken: def.GroupFirstToken, Patience: def.GroupPatience}
 	for i := range out.Templates {
 		if out.Templates[i].Group.Members == nil {
@@ -371,7 +380,9 @@ func groupsState() groupsJSON {
 		for _, m := range g.Members {
 			named[m] = true
 		}
-		named[g.Classifier] = true
+		for _, model := range g.Classifiers() {
+			named[model] = true
+		}
 	}
 	for _, e := range provider.OfferedDeciders(func(id string) bool { return named[id] }) {
 		out.Deciders = append(out.Deciders, modelRef{ID: e.ID, Name: e.Name, Provider: e.Provider.ID, PName: e.Provider.Name, Icon: e.Provider.Icon, Sub: e.Provider.Account != nil})
@@ -578,16 +589,20 @@ func groupRoutes(mux *http.ServeMux) {
 			// Replace: the text's id, when it is a group of the user's,
 			// replaces that group (provider.ImportGroupOver)
 			Replace bool `json:"replace"`
+			// sharing on usejianmu.ai (groups_share.go)
+			groupShareBody
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			fail(rw, err)
 			return
 		}
 		in := body.Group
+		if groupShareAction(rw, r, r.PathValue("action"), in.ID, body.Text, body.Replace, body.On, body.groupShareBody) {
+			return
+		}
 		var err error
 		var moved []agent.Move
 		var shared string
-		var imported *provider.Imported
 		switch r.PathValue("action") {
 		case "found":
 			// off, an agent set to a found group is moved to its model
@@ -629,15 +644,6 @@ func groupRoutes(mux *http.ServeMux) {
 		case "share":
 			// the group as text for another jianmu: no key goes with it
 			shared, err = provider.ShareGroup(in.ID)
-		case "import":
-			var res provider.Imported
-			imp := provider.ImportGroup
-			if body.Replace {
-				imp = provider.ImportGroupOver
-			}
-			if res, err = imp(body.Text); err == nil {
-				imported = &res
-			}
 		case "template":
 			_, err = provider.AddTemplate(body.Kind, in.Name)
 		case "switch":
@@ -662,7 +668,7 @@ func groupRoutes(mux *http.ServeMux) {
 			return
 		}
 		st := groupsState()
-		st.Moved, st.Shared, st.Imported = moved, shared, imported
+		st.Moved, st.Shared = moved, shared
 		writeJSON(rw, st)
 	})
 }

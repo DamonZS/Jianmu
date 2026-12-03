@@ -90,6 +90,21 @@ keys and accounts per request is in [Gateway routing and fallback](gateway-routi
 | A pasted curl command | A curl command from a vendor's docs pasted into a custom provider's Base URL or API key fills the editor in (@mark_li21 on X). `curlOf` reads it as a shell would (lines joined by `\`, cmd's `^` or PowerShell's backtick; `curl.exe`; quotes and escapes), and takes: the API its URL's endpoint names (`…/chat/completions` Chat, `…/messages` Anthropic Messages, `…/responses` Responses) with the base URL before it, spelled as that API wants it (`respellURL`: Anthropic at its root, `/v1` after a bare host); the key from `Authorization: Bearer`, `x-api-key` or `api-key`, unless it only stands for one (`$OPENAI_API_KEY`, `${X}`, `%X%`, `<token>`, `YOUR_API_KEY`), when the key's box is left empty and focused; and the `model` of its JSON body, added to a new provider's models (a saved one's picks are left alone, since adding to none would narrow what it serves). A preset's editor takes only the key. A note (`editorError`, kind `note`) says what was taken, a placeholder like `{WorkspaceId}` left in the URL, and a URL with no known endpoint. Text that isn't a curl command pastes as before, several keys included. Tested on the docs' own examples (`fixtures/curl`). | [`app.js`](../../internal/gui/assets/app.js) (`curlOf`, `fromCurl`), [`provider-curl-paste.test.cjs`](../../internal/gui/tests/provider-curl-paste.test.cjs) |
 | Saved proxies | `settings.Proxies` holds named proxies (`NamedProxy`: id, name, address, optional login), kept in Settings › Network. Wherever a proxy is chosen (global, plugin downloads, app updates, a provider, a key, a Claude account) the value is "" (inherit), `direct`, an address as typed, or `@<id>` for a saved one (@tsingchao on X). Addresses as typed are untouched. App updates take a proxy of their own, Settings › Network › App updates (`settings.UpdateProxy`, `jianmu settings set updateProxy <url|direct>`; moonlityu on X: models direct, updates through a proxy): "" follows the global proxy as before, a proxy given to one `jianmu update --proxy` run comes first, and it covers the feed, the notes and the release's file (`updateProxy` in [`update.go`](../../internal/update/update.go); `TestUpdateTakesItsOwnProxy`, `settings-update-proxy.test.cjs`). Per-model proxies within one provider are not offered: a proxy belongs to a provider, an account or a key, and a model that needs the other route is a second provider on the same URL. `netproxy.Parse`, `Resolve`, `Redact`, `EnvWith` and `Dispatch` resolve an `@id` at the lowest layer, so an edit reaches every user at the next request; a Claude Code `settings.json` env is a snapshot and is rewritten after an edit (`provider.ProxyEdited`). An `@id` this computer lacks fails closed (`netproxy.DeadProxy`, the request error and the provider row say "Proxy missing: {name}", `provider.ProxyGone`); it never goes direct. The password is written to settings.json (0600) and never read back by the page, logged or put in `Settings` sync; the list rides with the providers part of a sync (`backup.Bundle.Proxies`, `settings.MergeProxies`, passwords only with keys). A proxy in use cannot be deleted (409). `TestSavedProxyChoice`, `TestDanglingProxyReferenceFailsClosed`, `TestSavedProxiesTravelWithProviders`, `saved-proxies.test.cjs`, `provider-proxy-missing.test.cjs`. | [`proxies.go`](../../internal/settings/proxies.go), [`netproxy.go`](../../internal/netproxy/netproxy.go), [`proxies.go`](../../internal/gui/proxies.go) |
 
+## Timed account pauses
+
+`SetLoginOffFor` saves an account's resume time as `offUntil` (RFC 3339 UTC)
+in `logins.json`. Fresh account reads resume due or unparseable times;
+`KeepTimedOffWoken` persists the wake within a minute while the CLI gateway
+serves, then syncs the agent catalog. Manual on/off clears the timer.
+Discovery, deduplication, signing in again and switching accounts preserve
+the pause alongside its timer. API-key accounts have no timed pause.
+The account tick offers indefinite, 1-hour, 1-day, 7-day and 30-day pauses;
+paused rows show their local resume time. `jianmu provider pool <id>
+--accounts a,b --for 7d` pauses omitted accounts for that duration (Go
+durations and whole days are accepted). Coverage: `TestTimedOff*`,
+`TestTimedPauseOfOwn`, `TestPoolCmdOffFor`, `TestCodexTimedStopComesBack`
+and `internal/gui/tests/offfor.test.cjs`.
+
 ## Remote jianmu
 
 The `remote-jianmu` preset is of its own kind, `KindRemote` (`remote`), not
@@ -452,6 +467,14 @@ and `TestHistoricalWindowHoldsUsesEachWindowsOwnReading`.
   (the Library's MCP servers) don't take the lock yet (#4747).
   `TestClaudeSwitchWaitsForClaudeCodesRefresh`,
   `TestClaudeSwitchStaleAndHeldLocks`.
+
+For a provider with a Responses API, the WebSocket setting in Advanced
+has four values. `default` uses `auto` on `https://api.openai.com` and
+HTTP elsewhere. `off` always uses HTTP, `on` tries the socket for every
+turn, and `auto` temporarily falls back to HTTP after handshake refusals.
+Existing explicit `on` and `auto` values are preserved. An unset value
+on OpenAI now uses the socket. The CLI accepts the same values with
+`jianmu provider set <id> socket=<value>`.
 
 ## Verification
 

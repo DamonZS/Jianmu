@@ -44,7 +44,10 @@ body.window .lib-head { top: -2px; margin: -2px 0 0; padding: 8px 0 4px; --bleed
     --bleed-l: var(--view-left); --bleed-r: var(--view-right);
   }
   body.web .lib-tabs { max-width: 100%; flex-wrap: wrap; }
-  body.web .lib-more, body.web .lib-discover, body.web .lib-backups { flex: none; }
+  body.web .lib-more, body.web .lib-discover, body.web .lib-backups, body.web .lib-toart { flex: none; }
+  /* Artifacts by its glyph alone: the name stays its aria-label, and the
+     line keeps room for Library folder and Backups */
+  body.web .lib-toart > span:not(.lib-mini) { display: none; }
   /* a phone's inputs are 44pt with 16px text: the search box grows round it */
   body.web .editor.lib-hubsheet label.lib-hubsearch { height: 44px; border-radius: 10px; }
   /* the card's × as big to tap as the buttons beside it */
@@ -60,7 +63,7 @@ body.window .lib-head { top: -2px; margin: -2px 0 0; padding: 8px 0 4px; --bleed
 .lib-headacts { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .lib-head.stuck::before { box-shadow: 0 1px 0 var(--line-2); }
 .lib-tabs .opt { height: 24px; padding: 0 12px; font-size: 12.5px; }
-.lib-more, .lib-discover, .lib-backups { display: inline-flex; align-items: center; gap: 5px; }
+.lib-more, .lib-discover, .lib-backups, .lib-toart { display: inline-flex; align-items: center; gap: 5px; }
 .lib-mini { display: inline-grid; place-items: center; color: var(--muted); }
 .lib-mini svg { width: 13px; height: 13px; }
 .lib-body { display: flex; flex-direction: column; flex: none; }
@@ -451,6 +454,7 @@ input.lib-setname:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 .lib-filter { height: 26px; margin: 0 4px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font-size: 12px; outline: none; }
 .lib-filter:focus { border-color: var(--accent); }
 .lib-picks { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; }
+@media (max-width: 600px) { .lib-safind .lib-picks { max-height: min(240px, 35vh); } }
 .lib-pick { display: flex; align-items: flex-start; gap: 10px; padding: 7px 6px; border-radius: 8px; cursor: default; }
 .lib-pick:hover:not(.dim) { background: var(--pill); }
 .lib-pick.dim { opacity: .55; }
@@ -710,6 +714,7 @@ input.lib-setname:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 .lib-projopts .lib-projpick { height: 26px; color: var(--fg); }
 .lib-projcopy { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-2); cursor: default; }
 .lib-project .lib-projskill { border-top: 1px solid var(--line-2); }
+.lib-project-instructions > .lib-agents { max-width: none; justify-content: flex-start; }
 .lib-projfoot { margin: 0; padding: 8px 12px 10px 49px; border-top: 1px solid var(--line-2); }
 .lib-projfoot + .lib-projfoot { border-top: 0; padding-top: 0; }
 
@@ -833,6 +838,13 @@ input.lib-setname:focus { border-color: var(--accent); box-shadow: 0 0 0 3px col
 .lib-subagentedit .lib-subagentdescin, .lib-subagentedit .lib-subagentprompt { width: 100%; box-sizing: border-box; resize: none; font: inherit; font-size: 12.5px; line-height: 1.45; }
 .lib-subagentedit .lib-subagentprompt { max-height: 40vh; overflow-y: auto; }
 .lib-subagentedit .hint:empty { display: none; }
+/* a slash command's row: its /name in mono, its description under it;
+   its editor's prompt a box that grows */
+.lib-command > .who { flex-basis: 240px; }
+.lib-command .lib-commanddesc { font-size: 12px; line-height: 1.45; color: var(--fg); white-space: normal; overflow-wrap: anywhere; margin-top: 1px; }
+.lib-commandedit .lib-commanddescin, .lib-commandedit .lib-commandprompt { width: 100%; box-sizing: border-box; resize: none; font: inherit; font-size: 12.5px; line-height: 1.45; }
+.lib-commandedit .lib-commandprompt { max-height: 40vh; overflow-y: auto; }
+.lib-commandedit .hint:empty { display: none; }
 
 /* a chip whose agent has the item whatever is ticked (it reads
    ~/.agents/skills itself, #595): lit, as it has it, with a lock on its
@@ -955,3 +967,22 @@ input.lib-memq:focus, input.lib-memtags:focus, input.lib-memwhy:focus { border-c
 .lib-ag.profiles .cnt { position: absolute; right: -3px; bottom: -3px; min-width: 12px; height: 12px; padding: 0 3px; border-radius: 6px; box-sizing: border-box; background: var(--card); border: 1px solid var(--line); color: var(--fg-2); font-size: 9px; line-height: 10px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
 .lib-ag.profiles .cnt:empty { display: none; }
 .lib-ag.profiles.open { background: var(--pill); }
+.lib-rule > .who { flex-basis: 240px; }
+.lib-rule .lib-ruledesc { font-size: 12px; line-height: 1.45; color: var(--fg-2); white-space: normal; overflow-wrap: anywhere; margin-top: 1px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lib-ruleedit .lib-rulebody, .lib-ruleedit .lib-rulepaths { width: 100%; box-sizing: border-box; resize: none; font: inherit; font-size: 12.5px; line-height: 1.45; }
+.lib-ruleedit .lib-rulepaths { font-family: var(--code-font, var(--code)); font-size: 12px; }
+.lib-ruleedit .lib-rulebody { max-height: 40vh; overflow-y: auto; }
+.lib-ruleedit .hint:empty { display: none; }
+.lib-rulefiles { display: grid; gap: 4px; min-width: 0; }
+.lib-rulefile { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.lib-rulefile > .note { flex: none; font-size: 12px; color: var(--fg-2); }
+.lib-rulefile > .lib-path { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+/* Work › Artifacts (artifacts.js): a list of the pages agents made */
+#view-artifacts { gap: 10px; padding-top: 12px; }
+.art-head[hidden] { display: none; }
+.art-row { cursor: pointer; transition: background-color .15s ease; }
+@media (hover: hover) and (pointer: fine) { .art-row:hover { background: var(--card-2); } }
+.art-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.art-ic { display: inline-flex; color: var(--muted); flex: none; }
+.art-empty span { display: block; }

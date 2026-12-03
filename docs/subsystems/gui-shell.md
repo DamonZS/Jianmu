@@ -60,6 +60,12 @@ Tests: `gateway-monitor-refresh.test.cjs`, `brand.test.cjs`,
 
 ## Runtime path
 
+The Library plugin also owns Work › Artifacts, its sidebar entry and header
+shortcut. Its authenticated GUI routes list, delete, explicitly share and
+unshare local pages; the content is served only on the local gateway under
+an opaque-origin CSP. The GUI never exposes share tokens. See
+[Artifacts](artifacts.md) for the publishing and opt-in sharing contract.
+
 1. `jianmu` with no arguments, `jianmu app` or `jianmu tray` calls `runGUI`, which starts the app's log (`startLog`, above) and calls `gui.Run`. A `nogui` build runs the TUI instead. A second launch hands over to the instance already running. On Windows, before any window is made, `webView2Check` asks Wails whether the WebView2 runtime is there (`Env.Info().PlatformInfo["WebView2"]`, "" when its lookup fails; a key Wails doesn't set counts as there). Without it Wails would exit on the first window with nothing on screen, so jianmu logs it, shows a Windows message box in the reader's language naming the runtime, Microsoft's download page (`webView2Page`) and `jianmu web` / `jianmu tui`, opens the page on Yes, and `Run` ends (#1806, `webview2.go`, `TestWebView2MissingFromWails` on Windows). The box can't come from `ErrorHandler`, which runs on the thread Wails makes its windows on.
 2. `startBackend` brings up the gateway, or finds another jianmu serving it.
 3. The panel and the window load `index.html` from `Handler`. `boot.js` passes the saved language, theme, colorblind mode, text size and desktop font choices before the first paint.
@@ -72,6 +78,19 @@ Tests: `gateway-monitor-refresh.test.cjs`, `brand.test.cjs`,
 10. A click on the tray icon opens the quick panel, or the main window when Settings › General › Click the tray icon to says so. The panel opens the main window from one control, on its edge nearest the tray (isaac_bai on Discord): hung below its icon (the Mac's menu bar, a taskbar or bar at the top) it is the header's icon (`#open`, named "Open the main window"); standing above it (Windows' taskbar at the bottom, a bottom panel on Linux) it is the foot's "Open the main window" left of Quit (`#openMain`), and the header has no icon. The two are never shown together (yogurt36 on Discord). Once `togglePanelNow` has placed and shown the panel, `tellPanelSide` reads the panel's bounds and its screen's and sends `jianmuPanelOpenAt("foot")` when the panel is nearer the screen's bottom, `"head"` otherwise (`panelOpenAt`; the Mac is always `head`). Under Wayland a window can't read where the compositor put it, and until the app says, layout.js sets `body[data-open-at]` by the system: `foot` on Windows, `head` elsewhere ([`panelside.go`](../../internal/gui/panelside.go), `TestPanelOpensTheWindowFromTheEdgeNearestTheTray`, `panel-open-once.test.cjs`). On Windows a double-click on the icon opens the main window too (isaac_bai on Discord): Wails passes the icon's `WM_LBUTTONDBLCLK` on as `OnDoubleClick`, the panel its first click opened is hidden by `openMain`, and the `WM_LBUTTONUP` that ends the double-click is swallowed once (`trayDouble`, within `trayDoubleRelease`) so it does not open the panel over the window. The Mac's status item calls its action on each mouse-down with no click count, and Linux's StatusNotifierItem has only `Activate`, so there a double-click is two clicks and is left as such (`trayDoubleClicks`, `TestTrayDoubleClickOpensTheWindowOnWindowsOnly`, `TestTrayDoubleClickReleaseSwallowedOnce`; [`traydouble.go`](../../internal/gui/traydouble.go)).
 
 ## Constraints and failure behavior
+
+### Update channels
+
+Settings → About offers Every version (the default), Daily and Stable.
+`settings.UpdateChannel` is empty, `daily` or `stable`; the CLI uses the
+same setting. `update.Channel` and `update.Picked` keep Daily and Stable
+on the site's chosen release, without falling back to GitHub's latest.
+The updater records the channel with its result and discards a newer
+staged release when changing channels selects an older one. The version
+row names Daily or Stable and any newer Every version release. What's new
+caches by language and channel and includes all intervening notes on
+Daily and Stable. The release qualification and Docker promotion contract
+is documented under [Update channel](../reference.md#update-channel).
 
 ### First opening of an agent's Details
 

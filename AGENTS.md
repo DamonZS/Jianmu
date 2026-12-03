@@ -1,6 +1,264 @@
 # Notes for coding agents
 
+Artifact speech port (2026-12-03): `bfa5d311` TTS and `4b5d123f`
+dictation use separate shell/page HMAC tokens, loopback-only routes and the
+existing opaque page CSP. Speech uses the `artifacts` agent and synthetic
+microphone/local vendor fixtures in tests. The bounded shell bridge exposes
+`toPage`, `on`, `onLoad`, `grants` and `permission(name, readGrant, renderRow)`;
+file access lives in a separate module, initialized as
+`setupArtifactFiles(C, bridge)`. Preserve neighboring agents' exact hunks.
+No commits, pushes or subagents for this port.
+
+Speech verification: artifact package 53 tests and focused gateway 35 tests
+passed; Windows/Linux `go vet -tags nogui` and package builds passed. Browser
+speech/dictation tests passed 25 with 9 explicit Windows WebKit media skips;
+project file shell integration passed Chromium and WebKit after its fixture
+declared UTF-8. Removing the two speech routes with a Go overlay made both
+successful-request tests fail with 404, and restoring them passed. Race
+verification needs CGO and a C compiler, unavailable on this host. Browser
+tests use cached Playwright via NODE_PATH and run with test concurrency 1.
+
+Non-Artifacts regression repair (2026-12-03): owns
+`internal/agent/desktopapp.go`, `internal/appdir/join_test.go`,
+`internal/gui/plugins_agents_test.go`,
+`internal/gui/sessions_gateway_keys_test.go` and
+`internal/usage/session_provider_test.go`. Windows installer registry
+discovery must respect `proc.Isolated`, including outside agent's TestMain.
+Desktop session fixtures use named Data/ThreeP folders, not positions in
+DesktopDataDirs (Windows also lists Mode). Allocation checks account for
+Windows Getenv's allocations; joined paths still add none. Gateway stats
+tests keep a stable local date, allowing steady's missing-file retry waits.
+Use temporary HOME and pinned jianmu-port-go-cache. No commit/push/delegation.
+Verification: all five named regressions reproduced before the fixes;
+DesktopSessionAccountMetadata and both appdir tests passed three repetitions,
+then full usage/appdir packages passed (70.643s/0.920s). Windows/Linux nogui
+vet passed for usage/appdir; formatting and focused diff checks passed.
+CLI/GUI post-fix execution is blocked by concurrent Artifacts compilation:
+`internal/artifact/store.go:348` refers to undefined `ErrInvalid`. Do not
+claim those three tests green until rerun after that separate fix.
+
+Project Claude plugins port (2026-12-03): upstream `0417417e5` and the
+strictly required project subagent file sync from `4431e31f`. A project's
+`Plugins` adds the existing bundle's skills, servers, subagents and hooks
+for selected agents without changing its own item sets, project instructions,
+Commands/Rules or plugin identity. Hook ownership is entry based; subagent
+ownership is hash based. Preserve the shared hook writer and Codex trust
+rekeying. GUI uses `projects/plugin`; CLI uses
+`jianmu library project plugin <dir> <name> <agents|none>`.
+Use `GOCACHE=D:\Project\Jianmu\.git\jianmu-port-go-cache`.
+Do not commit, push or start subagents for this port.
+
+Project plugin verification: 11 project plugin/subagent Go tests passed;
+project plugin CLI/API, project instructions CLI/API and Commands/Rules API
+passed. Library compatibility checks for instructions, project scope,
+plugin lifecycle, Hooks, Commands and Rules passed. Windows and Linux
+`go vet -tags nogui` passed for library/cli/gui; gofmt and focused diff checks
+were clean. UI: project plugins passed all five languages at 1100/420px in
+Chromium and WebKit; Commands passed again with sequential UI execution.
+Project instructions, Rules and Claude marketplace UI passed in both engines.
+A temporary Go overlay disabling plugin component merging made
+`TestProjectPluginRouterKeepsProjectScope` fail with no project server;
+the real implementation passed. Logs are in
+`C:\Users\Damon\AppData\Local\Temp\jianmu-project-plugin-verification`.
+Broader checks exposed `TestLibraryProjectCmd` detecting extra `dsh`, and
+`TestPluginAgentMissingSaysSo` expecting slash paths on Windows. Neither
+unowned test was changed. No full suite, executable build, deployment,
+restart or real agent plugin session was performed.
+
+Artifact runtime/assets/rooms port (2026-12-03): owns `internal/artifact`
+runtime.go/runtime.js, caps.go, db.go, assets.go, svg.go, share_data.go,
+share_assets.go, and gateway artifacts_api/assets/data/room. Based on
+upstream 54ebb8b (a02ad666, e9e65440 and runtime predecessors).
+Aquinas owns app/browser-install and shell files; runtime injection is in
+artifactPage, with exact db/events/live/upload/assets routes before its
+catch-all. Preserve those routes when changing shell dispatch. This slice
+serves db/assets/room/user; other recognized capabilities resolve
+null until their backend and viewer permission paths are ported.
+Keep explicit JIANMU_SHARE_SITE, saved-site binding (including background
+asset sync and owner links), no sharing redirects, local-only MCP/runtime,
+navigation-only page tokens and opaque page origins. No commit/push/subagents.
+
+Runtime verification: artifact package 49/49; Gateway Artifact/Assets/key-slot
+18/18; GUI/CLI Artifacts 4/4; Windows and Linux nogui vet and package build
+passed for artifact/gateway/gui/cli. Browser runtime 14/14, room 8/8 across
+Chromium/WebKit; explicit sharing plus owner menu 10/10 across five languages
+and both engines. Site shares/live/livedb 54/54. Temporary Go overlays disabling
+asset-delete synchronization and accepting uppercase room topics failed the
+intended assertions; restored source passed. Tests use testenv temporary homes
+and GOCACHE D:\Project\Jianmu\.git\jianmu-port-go-cache.
+Read-only route inventory passed after the concurrent owner classified
+GET /v1/jianmu/recent. The earlier combined browser run had two additional
+WebKit page timeouts (English empty/Library-off, Japanese list); both passed
+on focused rerun. No clean full combined GUI run is claimed.
+CGO is disabled: race tests were not run. No live share, deployment, restart
+or release executable was produced. Runtime browser tests use fixture APIs;
+their sample/self tests do not mean those backends are enabled in Jianmu.
+
+Claude marketplace port (2026-12-03): upstream
+`243c9e19827fd4d94327c17ca090f0dd67a5797f`, owned by `market_claude*`,
+the Library marketplace route/client/translations and its CLI route name.
+Keep `market_claude.json` byte-identical to upstream blob
+`49691e49b29e646f7c17dcf179d5acc7ac3f001e` (317 entries, 304 installable).
+Reuse Library installation and preserve native Codex/Claude flows and
+Jianmu's existing community mirror. See `docs/subsystems/library.md` for
+cache behavior and provenance. No commits, pushes or subagents. Tests use
+`GOCACHE=D:\Project\Jianmu\.git\jianmu-port-go-cache` and temporary homes.
+
+Marketplace verification: six ClaudeMarket and four China tests passed;
+11 focused Library/native Codex checks passed with no skips, using real
+Codex CLI 0.173.0 in its temporary home and OpenSSL on PATH. GUI marketplace
+plus new-skill/native Codex regression passed 34/34 across Chromium/WebKit;
+existing Claude plugin and Pi market UI checks passed in both engines.
+Library GUI API tests, CLI route parity, core budget, Windows/Linux focused
+vet and Windows/Linux nogui builds passed. Evidence, screenshots, logs and
+local validation binaries are under
+`C:\Users\Damon\AppData\Local\Temp\jianmu-claude-market-evidence`.
+Full Library tests are not green: `TestCodexOffKeepsAppsOwnConfig/imported`
+lost existing app-owned node_repl env keys, and the package hit its six-minute
+timeout while running `TestCheckStdio`. Broader GUI Go tests reported Kimi's
+Windows path assertion; global i18n reported other tasks' duplicate/shared
+and missing keys. Do not describe these broad checks as passing. Native
+inventory is an array; browser fixtures must answer `/api/library/native`
+with `[]`, not their default `{}`. No live user configuration was changed.
+Shared MCP/skill category regression: Chromium 10/10; WebKit 10/10 after
+correcting that fixture response. Both engines covered all five languages.
+
+Library commands/rules port (2026-12-03): port `91d27452b` and `3132fa1cd`
+as cross-agent Library items, including desktop save/view/agent selection,
+hash-based file ownership, backup and WebDAV carry. Preserve Jianmu branding,
+existing instruction sets and project instructions. Commands support Claude,
+OpenCode, Pi, Gemini, Qwen and Droid; Codex and WSL are unsupported as upstream
+documents. Rules support Claude, Cline and Kiro CLI; scoped rules are not
+written to Cline. Other tasks own Artifacts, memory and their tab wiring.
+Do not commit, push or start subagents. Use
+`GOCACHE=D:\Project\Jianmu\.git\jianmu-port-go-cache` for verification.
+
+Library verification: focused `TestCommand|TestRule|TestSubagent` passed;
+`TestLibraryCommandsAndRulesAPI` and `TestLibraryCommandsRulesSyncParts`
+passed. Commands/rules GUI: 24/24 across Chromium/WebKit, five languages,
+420px/1100px. Sidebar groups: 16/16; Hooks, Subagents and loading tests
+passed in both engines. Windows/Linux focused nogui vet passed. A temporary
+Go overlay breaking Claude's positional argument conversion made
+`TestCommandsWordsByPlace` fail; the unchanged implementation passed again.
+Global i18n guards report unrelated Artifacts/usage/routing/profile strings;
+CLI route parity reports `GET /api/sessions/said` without a command mapping.
+Both Windows desktop and nogui builds succeeded (temporary executables under
+`C:\Users\Damon\AppData\Local\Temp\jianmu-library-{desktop,port}.exe`).
+The full library/davsync/backup run was interrupted after library and davsync
+each reached the eight-minute timeout: library also failed
+`TestCodexOffKeepsAppsOwnConfig`; timeout stacks name
+`TestWorkBuddyInstructionsUnreadFileIsLeftAlone` and
+`TestProviderKeysPreserveOtherSecretsSync`. Backup had no reported result.
+No live agent or native desktop interaction, deployment, commit or push.
+
+Artifacts integration (2026-12-03): port local publishing from Magpie
+e4b7c9bf and explicit sharing from b2177219. Local content stays local until
+the user configures `JIANMU_SHARE_SITE=https://usejianmu.ai` and shares from
+the GUI or CLI; MCP has no share tool. Preserve loopback-only access, opaque
+origin CSP and existing gateway authorization. Own `internal/artifact`,
+Artifacts gateway/CLI/Library/GUI paths and minimal wiring. Do not commit,
+push, deploy, or start subagents for this task. See
+`docs/subsystems/artifacts.md` for the implemented contract.
+
+When delegating Jianmu work, do not select `gpt-6-astra` for subagents.
+
+Artifacts browser install port (2026-12-03): `d220dc2e` app manifest,
+title-derived PNG icons, navigation-preload worker/offline page, Library's
+Install as app action and five-language install flow are adapted. The new
+viewer shell owns installation and frames the existing sandboxed content;
+it adds no document API, shell token or page permissions. Pinned versions
+do not install. Preserve existing local publish/share configuration,
+gateway authorization and content CSP. A late browser install offer
+upgrades the fallback help dialog instead of leaving an unusable prompt.
+Owned files are artifact app/shell sources/tests, gateway install handlers
+and focused tests, exact Library install action/translations/test hunks,
+and the browser viewer/install documentation. Concurrent page runtime,
+database, assets and room ports are separate work; retain their changes.
+
+Install verification: six focused Go app/shell/gateway tests and targeted
+nogui vet passed. Browser install tests passed 18/18 in Chromium/WebKit;
+the explicit late-offer regression passed 2/2. Artifacts page tests passed
+50/50, then the updated Library install/menu flow passed 10/10 across both
+engines and five languages. The first install run exposed the late-offer
+WebKit failure before the fix. Windows nogui build succeeded at
+`C:\Users\Damon\AppData\Local\Temp\jianmu-artifact-install.exe`.
+A wider concurrent Go run was not green: TestArtifactPageStore,
+TestArtifactPageEvents, TestArtifactDataTool and
+TestArtifactsPublishAndUpdate failed on runtime assertions or Windows
+database cleanup. This is not a whole-tree verification claim. No OS-level
+app installation, deployment, restart, commit, push or subagent was run.
+
 ## Subsystem design and review
+
+Memory import port (2026-12-03): cab9c8ae/dde6bd62 plus cross-session
+confirmation and Keep from 92f73f2e are adapted to this checkout's JSON
+memory store, without the upstream Markdown storage migration. Owned scope:
+memory/claudemem/memdistill, their GUI handlers and tests, exact Library
+Memory tab/translations hunks, route registration and test environment
+registration. Preserve other tasks' Library changes. Use temporary homes
+for tests and GOCACHE `D:\Project\Jianmu\.git\jianmu-port-go-cache`.
+Do not commit, push, deploy or start subagents for this port.
+
+Memory port verification: full memory, claudemem and memdistill package
+tests passed; focused GUI ClaudeMem/Distill/Dream/Memory tests passed,
+including older-import activation when the memory worker starts. Import
+and Keep UI tests passed in Chromium and WebKit, all five languages at
+980/420; existing Memory UI regression passed in Chromium. Windows/Linux
+targeted vet and gofmt passed. Overlay regressions deliberately restoring
+candidate imports and disabling cross-session confirmation failed with
+behavior assertions, then passed without overlays. No real store was read.
+Whole-tree checks are not clean: CLI route parity reports unowned
+`GET /api/sessions/said`; global i18n reports other pages' missing/shared
+keys; the latest executable build fails in provider/concurrency.go because
+Provider.MaxSessions is absent in the shared checkout. No executable was
+produced. CGO is disabled, so race tests were not run. Desktop worker
+startup is retained; web/serve background worker lifecycle was not ported.
+
+Timed account pauses port (`7dca4939`): preserve `offUntil` with the account's
+off/paused state through discovery, deduplication, sign-in and switching.
+Manual on/off clears the timer. CLI startup registers `KeepTimedOffWoken`
+through `gateway.WhileServing`; preserve that hook when integrating gateway
+changes. This port leaves `internal/gateway/gateway.go` to its integration
+owner. Do not overwrite other agents' hunks, commit, push or start subagents.
+
+Daily updates follow `toporeduce.cn/api/latest?channel=daily`. Qualification
+uses the exact tag commit's successful Release run and actual test job,
+not PR-only CI. Preserve Jianmu's update defaults and platform packagers;
+Docker promotes the version image by digest. This task must not publish,
+deploy, commit or push.
+
+Router Code Mode integration (2026-12-03): owned changes are gateway `hub*`,
+`internal/coderun`, minimal local settings retention and the early CLI helper
+dispatch. Preserve existing Router authorization and visitor separation. Ported
+the bounded execution layer from upstream 8f66d44f and 3a63ede3; `code.js` skills
+from 6371c7c4 are integrated through `HubSkills` and Library skill support.
+Executable skills and `save_as` remain local-agent-only; calls retain the
+request's existing tool permissions. Saving is explicit, successful-code-only,
+bounded to 256 KiB, and requires the user's permission to write local files.
+Skills follow-up verification (2026-12-03): four coderun tests passed; 30
+focused Library/Gateway tests passed, plus the final existing-folder save check.
+Coderun vet and Library/Gateway vet passed. Library/Gateway checks used
+`%TEMP%/jianmu-skill-verification/overlay.json` to exclude another task's
+unfinished `internal/memory/import.go` from compilation; its source was not
+changed. Cache: `D:\Project\Jianmu\.git\jianmu-port-go-cache`. No commit,
+push, release binary, deployment or live-agent verification for this follow-up.
+Do not commit, push or start subagents for this task. See
+`docs/subsystems/mcp-router.md` for the current execution boundary and limits.
+
+Verification for this layer: 53 Router/MCP tests passed with
+`-run 'TestHub|TestKeyMCP|TestMCP' -skip '^TestHubRootsOfACodexThread$'`;
+16 settingsapi, two Router settings and three coderun tests passed. Gateway
+verification used a temporary Go overlay removing the unsupported `Resolve`
+field from another task's Responses socket test; its source was not changed.
+The Codex roots test also fails with the original `hub_mcp.go` restored by
+overlay. A broader settings run failed its allocation-count check. Coderun vet
+passed on Windows, Linux and macOS; race testing requires unavailable CGO.
+CLI compile-only testing and focused package vet passed at one snapshot, but a
+later executable build was blocked by another task's `artifacts_mcp.go`
+references to undefined `memoryClients` and `rememberMemoryClient`. No release
+executable, deployment or live-agent verification was completed. Go cache for
+this task is outside the worktree at
+`D:\Project\Jianmu\.claude\router-verification-cache-fadd63`.
 
 Before changing a documented subsystem, read its
 [design reference](docs/subsystems/README.md) and verify the linked source.
@@ -118,3 +376,16 @@ This Jianmu-side code still runs for moved subscriptions:
 
 The parity tests, `internal/gateway/plugin_*_test.go`, hold each plugin to
 what its built-in did.
+
+## Route group sharing port (2026-12-03)
+
+Port upstream 3e9be248 into this worktree: `internal/groupshare`, provider
+import preview/public export, and the group GUI/CLI. The existing
+`site/worker.js` and `site/groups.js` serve the backend at usejianmu.ai.
+Keep the legacy `magpie: "routing-group"` wire marker and accept existing
+`jianmu` text exports too. Publish/update/stop/like require explicit user
+actions; do not connect group reports to background usage statistics.
+Imported groups are local copies; newer versions require review and import.
+Preserve concurrent classifier and other uncommitted work. No commits,
+pushes, deployments or subagents for this task. Tests use
+`GOCACHE=D:\Project\Jianmu\.git\jianmu-port-go-cache`.

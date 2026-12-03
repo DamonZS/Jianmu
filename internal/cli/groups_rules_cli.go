@@ -200,7 +200,7 @@ func ruleCmd(args []string) error {
 		if !slices.ContainsFunc(g.Rules, func(r provider.Rule) bool { return r.Intent != "" }) {
 			return fmt.Errorf("%s has no rule with an intent to classify for", g.ID)
 		}
-		g.Classifier = rest[1]
+		g.SetClassifiers(strings.Split(rest[1], ","))
 	default:
 		return fmt.Errorf("jianmu group rule has no %q\n\n%s", verb, ruleUsage)
 	}

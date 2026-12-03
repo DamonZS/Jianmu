@@ -46,7 +46,7 @@ func toolsAre(t *testing.T, n int) {
 func TestOwnMCPNoneWhenNothingIsOn(t *testing.T) {
 	fresh(t)
 	toolsAre(t, 0)
-	if got := ownMCPNames(t, New()); len(got) != 1 || got[memoryServerName] != MemoryMCPPath {
+	if got := ownMCPNames(t, New()); len(got) != 3 || got[memoryServerName] != MemoryMCPPath || got[artifactsServerName] != ArtifactsMCPPath || got[sessionsServerName] != SessionsMCPPath {
 		t.Fatalf("listed %v", got)
 	}
 }

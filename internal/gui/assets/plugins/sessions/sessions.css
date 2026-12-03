@@ -25,6 +25,9 @@
 /* where a session said what was searched for, the words themselves marked */
 .row .sub.sm-hit { color: var(--fg-2); }
 .sm-hit mark { background: var(--accent-soft); color: var(--fg); border-radius: 3px; padding: 0 1px; font-weight: 500; }
+.sm-else-title { min-height: 32px; margin: 0; color: var(--faint); font-size: 12px; font-weight: 500; }
+.sm-else-match { border-top: 1px solid var(--line-2); }
+.sm-else-match .sm-sub-row { cursor: pointer; }
 .sm-bar { gap: 8px; padding: 0 11px; }
 .sm-bar .grow { flex: 1; }
 .sm-bar .sm-delete, .sm-bar .sm-empty { display: inline-flex; align-items: center; gap: 5px; }

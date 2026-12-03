@@ -47,7 +47,7 @@ const maxSmall = 1 << 20
 // fallsBack says whether a failed feed goes on to GitHub: the default
 // feed, not the Stable channel, and not an ask already cancelled.
 func fallsBack(ctx context.Context) bool {
-	return ctx.Err() == nil && Feed() == siteFeed && !Stable()
+	return ctx.Err() == nil && Feed() == siteFeed && !Picked()
 }
 
 // githubLatest is the newest release as GitHub gives it, verified.

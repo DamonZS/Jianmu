@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -116,5 +117,17 @@ func TestUsageOverGateway(t *testing.T) {
 		if len(page.CallerKeys) != 1 || strings.Contains(b, "Laptop") || strings.Contains(b, keys[0].ID) || strings.Contains(b, "conv-1") {
 			t.Fatal("held key told of another key's calls:", b)
 		}
+		var feed usageapi.FeedResult
+		c, b = do("GET", "/v1/jianmu/usage/requests?cursor=start&callerKey="+keys[0].ID, from, nil, "x-api-key", secrets[1])
+		if c != 200 || json.Unmarshal([]byte(b), &feed) != nil || len(feed.Rows) != 1 || feed.Rows[0].CallerKeyID != keys[1].ID || feed.Rows[0].ClientIP != "" || feed.NextCursor == "" {
+			t.Fatal("held key's feed from", from, c, b)
+		}
+		c, b = do("GET", "/v1/jianmu/usage/requests?cursor="+url.QueryEscape(feed.NextCursor), from, nil, "x-api-key", secrets[1])
+		if c != 200 || json.Unmarshal([]byte(b), &feed) != nil || len(feed.Rows) != 0 {
+			t.Fatal("caught-up feed from", from, c, b)
+		}
+	}
+	if c, b := do("GET", "/v1/jianmu/usage/requests?cursor=invalid", "127.0.0.1:5000", nil); c != 400 || !strings.Contains(b, `"cursor_invalid"`) {
+		t.Fatal("malformed feed cursor:", c, b)
 	}
 }

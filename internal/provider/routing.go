@@ -58,6 +58,7 @@ const (
 	// (routes.FreeExpiring; wowbbs on Discord: five check-in accounts of
 	// WorkBuddy, MiniMax, Trae and Qoder in one group). A group's only.
 	FreeExpiring = "expiring"
+	FreeCheapest = "free-cheap"
 )
 
 // FreePlan says whether an account's plan, as its vendor or plugin names

@@ -182,6 +182,13 @@ repository can keep the token. The branch is part of the sync state key.
 
 ## Backups by themselves
 
+When WebDAV supports publishing a staged upload with `MOVE`, Jianmu sends
+the new encrypted backup to a temporary path and publishes it after the
+upload finishes. An interrupted upload leaves the last published backup
+at its original path. On servers that require direct `PUT`, sync records
+which upload it started and can recover a recognized partial write from
+its verified last copy. Follow-server mode never performs that repair.
+
 [`auto.go`](../../internal/backup/auto.go) writes the setup into a folder on
 this computer on a schedule (jwaitq on Discord). `RunAuto` runs while the
 gateway serves (`gateway.WhileServing`, wired in `internal/cli/main.go`) and

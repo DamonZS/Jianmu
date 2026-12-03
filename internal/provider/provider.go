@@ -245,7 +245,8 @@ type Provider struct {
 	// OpenRouter's free models take 20 a minute, which a limit at once
 	// can't keep to); one more waits for room (see RPMLimit). 0 is no
 	// limit.
-	MaxRPM int `json:"maxRPM,omitempty"`
+	MaxRPM      int `json:"maxRPM,omitempty"`
+	MaxSessions int `json:"maxSessions,omitempty"`
 	// QuotaRest is how many minutes one of its keys sits out once the
 	// vendor says it is out of its allowance without saying when it is
 	// back (#1772: Ollama Cloud's weekly limit); 0 is the gateway's own
@@ -412,7 +413,8 @@ type Provider struct {
 	// Discord): SocketAuto tries it and falls back to HTTP, and leaves the
 	// host to HTTP for a while once it refuses the handshake, as
 	// chatgpt.com is; SocketOn tries it every time and falls back without
-	// that. "", the default, is HTTP alone. Only a provider of a key with a
+	// that. SocketOff uses HTTP alone. An unset value is auto for OpenAI's
+	// own HTTPS endpoint and HTTP alone elsewhere. Only a provider of a key with a
 	// Responses URL takes it (TakesSocket). Set with `jianmu provider set
 	// <id> socket=`.
 	Socket string `json:"socket,omitempty"`
@@ -1110,6 +1112,7 @@ func accountSettings(a, pk Provider) Provider {
 	a.AccountConcurrency, a.QueueLimit, a.QueueWait = pk.AccountConcurrency, pk.QueueLimit, pk.QueueWait
 	a.AccountWeights = pk.AccountWeights
 	a.MaxRPM = pk.MaxRPM
+	a.MaxSessions = pk.MaxSessions
 	// how long a request to it alone is kept while it is busy
 	a.Patience = pk.Patience
 	// how long its accounts rest out of quota, and the most they rest
@@ -1942,6 +1945,7 @@ func normalize(p Provider) Provider {
 	p.AccountWeights = normalAccountWeights(p.AccountWeights)
 	p.QueueLimit, p.QueueWait = min(max(p.QueueLimit, 0), MaxQueueLimit), min(max(p.QueueWait, 0), MaxQueueWait)
 	p.MaxRPM = min(max(p.MaxRPM, 0), MaxRPMLimit)
+	p.MaxSessions = min(max(p.MaxSessions, 0), MaxSessionsLimit)
 	p.QuotaRest = min(max(p.QuotaRest, 0), MaxQuotaRest)
 	if p.RestCap != RestCapOff {
 		p.RestCap = min(max(p.RestCap, 0), MaxQuotaRest)

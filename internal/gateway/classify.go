@@ -60,6 +60,7 @@ type classifier func(model string, intents []string, prev before, effort bool, t
 // what was said in it (turnBefore): a short follow-up (继续, fix that) says
 // little of its own, and is judged with what it follows.
 type before struct {
+	Then   int
 	Intent string // one of the intents asked about now, or ""
 	Effort string // the reasoning picked for it, or ""
 	User   string // the user's message before this one (userSaid), cut to priorCap; "" for none
@@ -496,6 +497,14 @@ func (s *Server) askWaited(ctx context.Context) classifier {
 			return verdict{}, waitSpent{fmt.Errorf("%s not asked: the request's classifier wait of %s was spent by the routing group above", model, classifyTimeout())}
 		}
 		defer noteWait(ctx, "decision model")()
+		if prev.Then > 0 {
+			share := left * time.Duration(prev.Then+1) / time.Duration(prev.Then+2)
+			result, err := s.askClassifierIn(share, model, intents, prev, effort, text)
+			if errors.As(err, new(waitSpent)) {
+				err = fmt.Errorf("%s timed out after %s", model, share.Round(time.Millisecond))
+			}
+			return result, err
+		}
 		return s.askClassifierIn(left, model, intents, prev, effort, text)
 	}
 }

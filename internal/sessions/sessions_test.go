@@ -44,6 +44,7 @@ func setup(t *testing.T) (claude, codex string) {
 	for _, env := range agentenv.Vars {
 		t.Setenv(env, "")
 	}
+	t.Setenv("DEVIN_SESSIONS_DIR", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", claude)
 	t.Setenv("CODEX_HOME", codex)
 	t.Setenv("HERMES_HOME", filepath.Join(dir, "hermes"))

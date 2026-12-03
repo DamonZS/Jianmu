@@ -281,6 +281,7 @@ type Settings struct {
 	// one that runs it (gateway.hubOnDemand; ArvinCharl on X: the tools
 	// filled the context). This computer's own (KeepOwn).
 	RouterAllTools bool `json:"routerAllTools,omitempty"`
+	RouterNoCode   bool `json:"routerNoCode,omitempty"`
 	// Port is the gateway's port on this computer, 0 for DefaultPort.
 	// JIANMU_ADDR, where it is set, comes first (GatewayAddr).
 	Port int `json:"port,omitempty"`
@@ -543,7 +544,8 @@ type Settings struct {
 	// never one from the mirror. jianmu update mirror sets it.
 	UpdateMirror string `json:"updateMirror,omitempty"`
 	// UpdateChannel is which versions an update is offered: "" every
-	// version as it comes out, the default; UpdateStable ("stable") one a
+	// version as it comes out, the default; UpdateDaily ("daily") one tested
+	// release a day; UpdateStable ("stable") one a
 	// week, the newest that had been out three days as the week began, or
 	// an urgent one (a security hole, a ban risk, lost data) at once, from
 	// the update feed's ?channel=stable (ssharpcc on X). Settings' Update
@@ -1270,6 +1272,8 @@ const AnyProvider = "*/"
 // at once.
 const UpdateStable = "stable"
 
+const UpdateDaily = "daily"
+
 // What a reply's model name says (ReplyModel): the model asked for is "".
 const (
 	ReplyAsked  = "asked" // read as ""
@@ -1425,7 +1429,7 @@ var (
 	// TrayEvery are TrayUsageEvery's values, in minutes.
 	TrayEvery = []int{1, 3, 5, 10, 30}
 	// UpdateChannels are UpdateChannel's values: every version, Stable.
-	UpdateChannels = []string{"", UpdateStable}
+	UpdateChannels = []string{"", UpdateStable, UpdateDaily}
 	// UpdateEveries are UpdateEvery's values, in minutes.
 	UpdateEveries = []int{30, 60, 360, 1440}
 	// TextSizes are TextSize's values, in percent. None is under 100: the
@@ -1609,6 +1613,7 @@ func (s Settings) Compact() int {
 // Discord: usage turned off on a Mac came back from a Windows box that
 // shows it; Lullaby: sharing turned on at home came on at work).
 func (s *Settings) KeepOwn(cur Settings) {
+	s.RouterNoCode = cur.RouterNoCode
 	s.GatewayConversations = cur.GatewayConversations
 	s.SessionReads = cur.SessionReads
 	s.UIFont, s.CodeFont = cur.UIFont, cur.CodeFont
@@ -2414,7 +2419,7 @@ func saveOwn(s Settings, recording, reads bool) error {
 		return fmt.Errorf("jianmu checks for updates every %v minutes, not %d", UpdateEveries, s.UpdateEvery)
 	}
 	if !slices.Contains(UpdateChannels, s.UpdateChannel) {
-		return fmt.Errorf("the update channel is %q (stable) or empty (every version), not %q", UpdateStable, s.UpdateChannel)
+		return fmt.Errorf("the update channel is stable, daily or empty (every version), not %q", s.UpdateChannel)
 	}
 	if m := s.UpdateMirror; m != "" {
 		if u, err := url.Parse(m); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {

@@ -349,7 +349,10 @@ func writeRouter(dir, skills string, routed map[string]bool) (bool, error) {
 			changed = true
 		}
 	}
-	type entry struct{ name, desc, at string }
+	type entry struct {
+		name, desc, at string
+		code           bool
+	}
 	var list []entry
 	for _, n := range names {
 		q := filepath.Join(links, n)
@@ -365,7 +368,7 @@ func writeRouter(dir, skills string, routed map[string]bool) (bool, error) {
 			}
 		}
 		m, _ := readMeta(skillDir(n))
-		list = append(list, entry{n, m.Description, at})
+		list = append(list, entry{n, m.Description, at, hasCode(skillDir(n))})
 	}
 	var b strings.Builder
 	desc := routerDesc(names, func(i int) string { return list[i].desc })
@@ -381,6 +384,9 @@ func writeRouter(dir, skills string, routed map[string]bool) (bool, error) {
 			b.WriteString(e.desc + "\n\n")
 		}
 		fmt.Fprintf(&b, "SKILL.md: `%s`\n\n", e.at)
+		if e.code {
+			fmt.Fprintf(&b, "With code: `skills.%s(args)` in run_code\n\n", strings.ReplaceAll(e.name, "-", "_"))
+		}
 	}
 	md := filepath.Join(dir, "SKILL.md")
 	if old, err := os.ReadFile(md); err == nil && string(old) == b.String() {

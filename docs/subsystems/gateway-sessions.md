@@ -365,6 +365,16 @@ Implementation: [`internal/usage/gateway_sessions.go`](../../internal/usage/gate
 
 ## Which agents' sessions jianmu reads
 
+The Sessions page shows matches from other agents under **Other agents**.
+It opens the transcript near the matching text, including for long
+transcripts. `jianmu sessions search <words…>` searches the same local
+index, and `jianmu sessions show <agent:id> --find <words>` reads a matching
+transcript. The index stores search terms and session references. Snippets
+are read from the session files, and both indexing and search results honor
+the session access settings. A newly built index can return partial results.
+Gateway mode continues to search captured gateway content for the selected
+agent and cannot read agents' local session files.
+
 An agent's own session files are read only when the user allows that
 agent (RustCats on X: a new install showed every agent's history before
 anyone agreed). `sessions.Reads(agent)` in

@@ -37,8 +37,9 @@ type libraryJSON struct {
 	// (library.Subagent.Model). CodexSubagentModel is the model the
 	// gateway puts every Codex subagent on when set on the Agents page,
 	// which a subagent's own then gives way to.
-	SubagentModels     []subagentModel `json:"subagentModels"`
-	CodexSubagentModel string          `json:"codexSubagentModel,omitempty"`
+	SubagentModels      []subagentModel   `json:"subagentModels"`
+	CodexSubagentModel  string            `json:"codexSubagentModel,omitempty"`
+	ProjectInstructions map[string]string `json:"projectInstructions"`
 }
 
 // subagentModel is a model a subagent may be set to run on.
@@ -81,8 +82,16 @@ func libraryRead(res *library.Result, glance bool) (libraryJSON, error) {
 		read = library.Glance
 	}
 	v, err := read(p)
+	projectInstructions := map[string]string{}
+	if v != nil {
+		for _, a := range v.Agents {
+			if file := library.ProjectInstrFile(a.ID); file != "" {
+				projectInstructions[a.ID] = file
+			}
+		}
+	}
 	home, _ := os.UserHomeDir()
-	return libraryJSON{View: v, Result: res, Home: home, Problems: p,
+	return libraryJSON{View: v, Result: res, Home: home, Problems: p, ProjectInstructions: projectInstructions,
 		SubagentModels: subagentModels(), CodexSubagentModel: provider.CodexSubagentModel()}, err
 }
 
@@ -161,6 +170,17 @@ func revealable(v *library.View) []string {
 	for _, s := range v.FoundSkills {
 		out = append(out, s.Link, s.Shared)
 	}
+	for _, s := range v.Subagents {
+		// the file it is kept in, to edit it in
+		if s.Path != "" {
+			out = append(out, s.Path)
+		}
+	}
+	for _, r := range v.Rules {
+		for _, f := range r.Files {
+			out = append(out, f)
+		}
+	}
 	for _, p := range v.Projects {
 		out = append(out, p.Dir)
 		for _, e := range p.Placed {
@@ -209,6 +229,7 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 	browserRoutes(mux, w)
 	memoryRoutes(mux)
 	memoryDistillRoutes(mux)
+	memoryClaudeMemRoutes(mux)
 	memorySemanticRoutes(mux)
 	mux.HandleFunc("GET /api/library/codex-plugins", codexPlugins)
 	mux.HandleFunc("POST /api/library/codex-plugins", codexPlugins)
@@ -246,6 +267,10 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 	})
 	mux.HandleFunc("GET /api/library/market/pi", func(rw http.ResponseWriter, r *http.Request) {
 		list, err := library.MarketPiPackages(r.URL.Query().Get("q"))
+		writeJSON(rw, marketOf(list, err))
+	})
+	mux.HandleFunc("GET /api/library/market/claude", func(rw http.ResponseWriter, r *http.Request) {
+		list, err := library.MarketClaudePlugins(r.URL.Query().Get("q"))
 		writeJSON(rw, marketOf(list, err))
 	})
 	mux.HandleFunc("POST /api/library/market/about", func(rw http.ResponseWriter, r *http.Request) {
@@ -335,6 +360,9 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 	// copied from one Pi to another
 	mux.HandleFunc("GET /api/library/pi", func(rw http.ResponseWriter, r *http.Request) {
 		writeJSON(rw, library.ReadPiExtensions())
+	})
+	mux.HandleFunc("GET /api/library/native", func(rw http.ResponseWriter, _ *http.Request) {
+		writeJSON(rw, library.ReadNative())
 	})
 	mux.HandleFunc("POST /api/library/pi", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -679,6 +707,40 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 		}
 		writeJSON(rw, c)
 	})
+	mux.HandleFunc("POST /api/library/subagents/probe", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct{ Source string }
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		probe, err := library.ProbeSubagents(in.Source)
+		if err != nil {
+			fail(rw, err)
+			return
+		}
+		writeJSON(rw, probe)
+	})
+	mux.HandleFunc("POST /api/library/subagents/import", func(rw http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Source        string
+			Paths, Agents []string
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			fail(rw, err)
+			return
+		}
+		res, err := library.ImportSubagents(in.Source, in.Paths, in.Agents)
+		if err != nil {
+			fail(rw, err)
+			return
+		}
+		view, err := libraryView(res)
+		if err != nil {
+			fail(rw, err)
+			return
+		}
+		writeJSON(rw, view)
+	})
 	// every change answers with the page as it is after it, and what it did
 	mux.HandleFunc("POST /api/library/{what}/{action}", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -697,12 +759,15 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 			Env         library.EnvVar // a variable saved
 			// a subagent saved (#2283)
 			Subagent library.Subagent
+			Command  library.Command
+			Rule     library.Rule
 			Agent    string            // the agent whose own skill is in the library's way
 			App      string            // the app the MCP hub is added to (servers/hub-open)
 			Note     string            // what the MCP router says of itself (servers/hub-note), or a skill's note (skills/note)
 			ID       string            // a market server's, or a market skill's in its repository
 			Values   map[string]string // what a market server needs
 			Dir      string            // a project's folder
+			Instr    *string           `json:"instr"`
 			Copy     bool              // a project gets copies, not links
 			Keep     bool              // a project removed keeps what jianmu put in it
 			On       bool              // every skill or server given to the agents, or taken from them
@@ -805,6 +870,18 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 			res, err = library.SubagentAgentsSet(in.Name, in.Agents)
 		case "subagents/remove":
 			res, err = library.RemoveSubagents([]string{in.Name})
+		case "commands/save":
+			res, err = library.SaveCommand(in.Old, in.Command)
+		case "commands/agents":
+			res, err = library.CommandAgentsSet(in.Name, in.Agents)
+		case "commands/remove":
+			res, err = library.RemoveCommands([]string{in.Name})
+		case "rules/save":
+			res, err = library.SaveRule(in.Old, in.Rule)
+		case "rules/agents":
+			res, err = library.RuleAgentsSet(in.Name, in.Agents)
+		case "rules/remove":
+			res, err = library.RemoveRules([]string{in.Name})
 		case "skills/install":
 			res, err = library.InstallSkills(in.Source, in.Paths, in.Agents)
 		case "skills/create":
@@ -886,6 +963,8 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 			res, err = library.ProjectSkill(in.Dir, in.Name, in.Agents)
 		case "projects/skills":
 			res, err = library.ProjectSkills(in.Dir, in.Names, in.Agents)
+		case "projects/plugin":
+			res, err = library.ProjectPlugin(in.Dir, in.Name, in.Agents)
 		case "projects/server":
 			res, err = library.ProjectServer(in.Dir, in.Name, in.Agents)
 		case "projects/server-off":
@@ -895,6 +974,12 @@ func libraryRoutes(mux *http.ServeMux, w Windows) {
 			res, err = library.ProjectSkillsOff(in.Dir, oneOrMore(in.Name, in.Names), in.Agents)
 		case "projects/copy":
 			res, err = library.ProjectCopy(in.Dir, in.Copy)
+		case "projects/instructions":
+			change := library.ProjectInstr{Text: in.Instr}
+			if in.Agents != nil {
+				change.Agents = &in.Agents
+			}
+			res, err = library.ProjectInstructions(in.Dir, change)
 		case "all/sync":
 			res, err = library.Sync()
 		default:

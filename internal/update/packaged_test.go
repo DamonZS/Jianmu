@@ -3,6 +3,7 @@ package update
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -77,7 +78,11 @@ func TestPackagedByDpkg(t *testing.T) {
 	root := t.TempDir()
 	info := filepath.Join(root, "var/lib/dpkg/info")
 	writeFile(t, filepath.Join(info, "coreutils.list"), "/.\n/bin\n/bin/ls\n")
-	writeFile(t, filepath.Join(info, "jianmu:amd64.list"), "/.\n/usr\n/usr/bin\n/usr/bin/jianmu\n")
+	name := "jianmu:amd64.list"
+	if runtime.GOOS == "windows" {
+		name = "jianmu.list" // A colon names an NTFS stream, not a directory entry.
+	}
+	writeFile(t, filepath.Join(info, name), "/.\n/usr\n/usr/bin\n/usr/bin/jianmu\n")
 	p := packagedIn(root, "linux", "/usr/bin/jianmu")
 	if p == nil || p.Manager != "dpkg" || p.Package != "jianmu" || p.Name() != "apt" || p.Command() != "sudo apt install --only-upgrade jianmu" {
 		t.Fatalf("%+v", p)

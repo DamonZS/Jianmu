@@ -50,7 +50,7 @@ function serve(lang, posts) {
   };
 }
 
-const strings = ["WebSocket", "Send Responses turns over WebSocket"];
+const strings = ["WebSocket", "Default", "Automatic", "On", "Off"];
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
@@ -83,8 +83,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await adv(page).waitFor({ state: "attached" });
         if (!(await adv(page).evaluate((d) => d.open))) await adv(page).locator(":scope > summary").click();
       };
-      const row = (page, w) => page.locator(".editor label.tick", { hasText: w["Send Responses turns over WebSocket"] });
-      const box = (page, w) => row(page, w).locator("input");
+      const box = (page, w) => adv(page).getByRole("combobox", { name: w.WebSocket, exact: true, includeHidden: true });
       const save = async (page, posts, w) => {
         const n = posts.length;
         await page.locator(".editor .bar").getByRole("button", { name: w.Save, exact: true }).click();
@@ -92,7 +91,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         return posts.at(-1);
       };
 
-      test(`${engine} ${lang} ${width}: a Responses provider's turns go over WebSocket from a tick under Advanced`, async (t) => {
+      test(`${engine} ${lang} ${width}: selects the WebSocket mode under Advanced`, async (t) => {
         const { page, errors, posts, w } = await open(t, "Relay Hub");
         if (lang !== "en") {
           const missing = await page.evaluate(([lang, ks]) => ks.filter((k) => !(I18N[lang] || {})[k]), [lang, strings]);
@@ -100,14 +99,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         }
         assert.equal(await adv(page).evaluate((d) => d.open), false, "Advanced stays shut while nothing in it is set");
         await unfold(page);
-        assert.equal(await adv(page).locator("label.tick", { hasText: w["Send Responses turns over WebSocket"] }).count(), 1, "the row is under Advanced");
         await box(page, w).scrollIntoViewIfNeeded();
-        assert.equal(await row(page, w).isVisible(), true);
-        assert.equal(await box(page, w).isChecked(), false, "opens as saved");
-        const r = await row(page, w).boundingBox();
-        assert.ok(r.width > 60 && r.x >= 0 && r.x + r.width <= width, `the row fits: ${JSON.stringify(r)}`);
+        assert.equal(await box(page, w).inputValue(), "", "opens as saved");
+        const r = await box(page, w).boundingBox();
+        assert.ok(r.width > 0 && r.x >= 0 && r.x + r.width <= width, `the control fits: ${JSON.stringify(r)}`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll");
-        await box(page, w).check();
+        await box(page, w).selectOption("auto");
         const saved = await save(page, posts, w);
         assert.equal(saved.action, "save");
         assert.equal(saved.body.id, "relay");
@@ -115,11 +112,11 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(errors, []);
       });
 
-      test(`${engine} ${lang} ${width}: one set on opens Advanced ticked, keeps on, and is saved off unticked`, async (t) => {
+      test(`${engine} ${lang} ${width}: preserves on and saves explicit off`, async (t) => {
         const { page, errors, posts, w } = await open(t, "Kept Hub");
         await adv(page).waitFor({ state: "attached" });
         assert.equal(await adv(page).evaluate((d) => d.open), true, "Advanced opens when it holds a setting");
-        assert.equal(await box(page, w).isChecked(), true);
+        assert.equal(await box(page, w).inputValue(), "on");
         let saved = await save(page, posts, w);
         assert.equal(saved.body.socket, "on", "a Save leaves the CLI's on as it was");
         await page.locator(".editor .bar").waitFor({ state: "detached" });
@@ -127,10 +124,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator(".editor .bar").waitFor();
         await adv(page).waitFor({ state: "attached" });
         await box(page, w).scrollIntoViewIfNeeded();
-        await box(page, w).uncheck();
+        await box(page, w).selectOption("off");
         saved = await save(page, posts, w);
         assert.equal(saved.body.id, "kept");
-        assert.equal(saved.body.socket, "");
+        assert.equal(saved.body.socket, "off");
         assert.deepEqual(errors, []);
       });
 
@@ -138,13 +135,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         {
           const { page, errors, posts, w } = await open(t, "Chat Hub");
           await unfold(page);
-          assert.equal(await row(page, w).isVisible(), false);
+          assert.equal(await box(page, w).isVisible(), false);
           const saved = await save(page, posts, w);
           assert.equal("socket" in saved.body, false, `sent: ${JSON.stringify(saved.body)}`);
           assert.deepEqual(errors, []);
         }
         const { page, errors, w } = await open(t, "Codex");
-        assert.equal(await row(page, w).isVisible(), false);
+        assert.equal(await box(page, w).isVisible(), false);
         assert.deepEqual(errors, []);
       });
     }

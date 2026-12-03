@@ -39,7 +39,7 @@ function serve(lang, log) {
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: { running: true, window: true } });
     if (url.pathname === "/api/sessions/manage") {
       return json({
-        agents: [{ agent: "pi", count: sessions.length, deletable: true, name: "Pi", icon: "pi" }],
+        agents: [{ agent: "pi", count: sessions.length, deletable: true, name: "Pi", icon: "pi" }, { agent: "codex", name: "Codex", icon: "codex", count: 1 }],
         agent: "pi", sessions, terminal: false, trash: [], trashDir: "~/trash", recording: true, recorded: true,
       });
     }
@@ -58,6 +58,16 @@ function serve(lang, log) {
       }
       return route.fulfill({ json: { hits, searched: log.cut ? 2 : 3, total: 3, cut: !!log.cut } }).catch(() => {});
     }
+    if (url.pathname === "/api/sessions/said") {
+      const hits = url.searchParams.get("q") === "redis" ? [{ agent: "codex", id: "codex-redis", title: "Cache tuning", hit: { before: "Check ", match: "Redis", after: " in the build" } }] : [];
+      return json({ hits, indexed: 1, total: 1 });
+    }
+    if (url.pathname === "/api/sessions/transcript") {
+      assert.equal(url.searchParams.get("agent"), "codex");
+      assert.equal(url.searchParams.get("id"), "codex-redis");
+      assert.equal(url.searchParams.get("find"), "redis");
+      return json({ parts: [{ role: "user", text: "Redis needs a shorter timeout." }] });
+    }
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);
     const contentType = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" }[path.extname(file)];
@@ -66,7 +76,7 @@ function serve(lang, log) {
 }
 
 const KEYS = [
-  "Search sessions", "Searching what was said…", "Searched what was said in the latest {n} of {total} sessions.",
+  "Search sessions", "Searching what was said…", "Other agents", "Searched what was said in the latest {n} of {total} sessions.",
   "Couldn't search what was said: {error}",
   "{agent}'s own files of its sessions can't be read here, so only what jianmu recorded through the gateway is searched.",
 ];
@@ -113,6 +123,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await row("ses_02").locator(".sm-hit mark").textContent(), "Redis");
         assert.equal(await row("ses_03").count(), 0, "a session that didn't say it is left out");
         assert.equal(await view.locator(".sm-search-note").count(), 0, "nothing more to say once found");
+        const other = view.locator(".sm-else");
+        await other.locator("summary", { hasText: "Cache tuning" }).click();
+        await other.getByText("Redis needs a shorter timeout.", { exact: true }).waitFor();
+        assert.equal(await other.locator("mark").textContent(), "Redis");
         // the words round it stay on one line, inside the page
         const fit = await row("ses_02").evaluate((r) => {
           const hit = r.querySelector(".sm-hit");

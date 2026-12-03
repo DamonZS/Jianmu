@@ -1,6 +1,7 @@
 package appdir
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -14,6 +15,8 @@ func TestFoldersJoinedOnce(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(r, "cache"))
 	t.Cleanup(func() { UseExecutable("") })
 	UseExecutable("")
+	// Windows' Getenv allocates even when the joined path is cached.
+	envAllocs := testing.AllocsPerRun(20, func() { os.Getenv("XDG_CONFIG_HOME") })
 
 	for name, f := range map[string]func(){
 		"Config":   func() { Config() },
@@ -21,7 +24,7 @@ func TestFoldersJoinedOnce(t *testing.T) {
 		"JoinFile": func() { JoinFile(Cache(), "openai", ".json") },
 	} {
 		f()
-		if n := testing.AllocsPerRun(20, f); n > 0 {
+		if n := testing.AllocsPerRun(20, f); n > envAllocs {
 			t.Errorf("%s with the folders unchanged: %.0f allocations", name, n)
 		}
 	}

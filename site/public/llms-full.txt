@@ -312,7 +312,7 @@ Users report that this works. Trae keeps custom models in your Trae account, on 
 
 The model id is jianmu’s (`jianmu models`). Sharing lets other computers on your network in with a gateway key; see [Remote jianmu](https://usejianmu.ai/docs/remote#share).
 
-An error from the gateway? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting). Stuck, or have a setup worth sharing? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues). Chatting in Cherry Studio? See [Every model in Cherry Studio](https://usejianmu.ai/docs/cherry-studio). Vendors who want to hand their users a ready-made provider: see [Add to jianmu](https://usejianmu.ai/docs/import).
+An error from the gateway? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting). Stuck, or have a setup worth sharing? Open an issue on GitHub. Chatting in Cherry Studio? See [Every model in Cherry Studio](https://usejianmu.ai/docs/cherry-studio). Vendors who want to hand their users a ready-made provider: see [Add to jianmu](https://usejianmu.ai/docs/import).
 
 ---
 
@@ -449,7 +449,7 @@ Yes. Sign in to Claude in jianmu and its models are `claude/…` in the same pic
 
 Pick one of Claude Code’s own models in jianmu, or run `jianmu claude default`. What jianmu wrote comes out, and what it replaced comes back.
 
-Using Codex too? See [Use any model in Codex](https://usejianmu.ai/docs/codex-models). On Claude Desktop? See [Claude Desktop on any model](https://usejianmu.ai/docs/claude-desktop). Stuck? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+Using Codex too? See [Use any model in Codex](https://usejianmu.ai/docs/codex-models). On Claude Desktop? See [Claude Desktop on any model](https://usejianmu.ai/docs/claude-desktop). Stuck? Open an issue on GitHub.
 
 ---
 
@@ -581,7 +581,7 @@ Yes, while Codex is on a model through jianmu: the gateway runs with the app. `j
 
 Pick one of Codex’s own models in jianmu, or run `jianmu codex default`. jianmu’s keys come out, and your provider and model come back.
 
-Using Claude Code too? See [Use any model in Claude Code](https://usejianmu.ai/docs/claude-code-models). Stuck? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+Using Claude Code too? See [Use any model in Claude Code](https://usejianmu.ai/docs/claude-code-models). Stuck? Open an issue on GitHub.
 
 ---
 
@@ -698,7 +698,7 @@ Yes. jianmu sets up Gemini CLI inside a WSL distro the same way, writing the gat
 
 Pick one of Gemini CLI’s own models in jianmu, or run `jianmu gemini default`. What jianmu wrote comes out, and your own key, sign-in choice and model come back.
 
-Using Claude Code or Codex too? See [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models) and [Models in Codex](https://usejianmu.ai/docs/codex-models). Stuck? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+Using Claude Code or Codex too? See [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models) and [Models in Codex](https://usejianmu.ai/docs/codex-models). Stuck? Open an issue on GitHub.
 
 ---
 
@@ -792,7 +792,7 @@ No. The gateway runs on your computer. Your prompts, replies, keys and accounts 
 
 No. Subscriptions are added in jianmu, not by signing in inside another agent. One sign-in serves every agent you point at it.
 
-Using a key instead? See [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models) and [Models in Codex](https://usejianmu.ai/docs/codex-models). Stuck? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+Using a key instead? See [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models) and [Models in Codex](https://usejianmu.ai/docs/codex-models). Stuck? Open an issue on GitHub.
 
 ---
 
@@ -918,7 +918,7 @@ Run `jianmu claude default`, or pick one of Claude Code’s own models on its ro
 
 No. The gateway runs on your computer. Requests go from it to OpenAI; jianmu has no server of its own in that path.
 
-Using an API key instead? See [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+Using an API key instead? See [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -1028,7 +1028,7 @@ It assumes a model it doesn’t know takes 200K. Set the real Context window on 
 
 Pick one of the agent’s own models in jianmu, or run `jianmu claude default` or `jianmu codex default`. What jianmu wrote comes out, and what it replaced comes back.
 
-Looking for cloud models? See [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models) and [Models in Codex](https://usejianmu.ai/docs/codex-models). Stuck? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+Looking for cloud models? See [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models) and [Models in Codex](https://usejianmu.ai/docs/codex-models). Stuck? Open an issue on GitHub.
 
 ---
 
@@ -1125,7 +1125,7 @@ jianmu opencode default
 
 It puts back the `model` and `small_model` OpenCode had before jianmu, and takes the `jianmu` provider out of the file.
 
-**By provider:** [DeepSeek](https://usejianmu.ai/docs/deepseek) · [Kimi and Kimi Code](https://usejianmu.ai/docs/kimi) · [GLM Coding Plan](https://usejianmu.ai/docs/glm) · [Volcengine Ark](https://usejianmu.ai/docs/volcengine) · [Tencent Cloud](https://usejianmu.ai/docs/tencent-cloud) · [Baidu Qianfan](https://usejianmu.ai/docs/baidu-qianfan) · [SiliconFlow](https://usejianmu.ai/docs/siliconflow) · [ModelScope](https://usejianmu.ai/docs/modelscope) · [Huawei Cloud MaaS](https://usejianmu.ai/docs/huaweicloud) · [Xiaomi MiMo](https://usejianmu.ai/docs/xiaomi-mimo) · [StepFun](https://usejianmu.ai/docs/stepfun) · [LongCat](https://usejianmu.ai/docs/longcat) · [Qwen](https://usejianmu.ai/docs/qwen) · [MiniMax](https://usejianmu.ai/docs/minimax) · [Anthropic](https://usejianmu.ai/docs/anthropic) · [OpenAI](https://usejianmu.ai/docs/openai) · [Gemini](https://usejianmu.ai/docs/gemini) · [Grok](https://usejianmu.ai/docs/grok) · [Mistral](https://usejianmu.ai/docs/mistral) · [OpenRouter](https://usejianmu.ai/docs/openrouter) · [GitHub Copilot](https://usejianmu.ai/docs/copilot) · [Ollama](https://usejianmu.ai/docs/ollama)
+**By provider:** [DeepSeek](https://usejianmu.ai/docs/deepseek) · [Kimi and Kimi Code](https://usejianmu.ai/docs/kimi) · [GLM Coding Plan](https://usejianmu.ai/docs/glm) · [Qwen](https://usejianmu.ai/docs/qwen) · [MiniMax](https://usejianmu.ai/docs/minimax) · [Anthropic](https://usejianmu.ai/docs/anthropic) · [OpenAI](https://usejianmu.ai/docs/openai) · [Gemini](https://usejianmu.ai/docs/gemini) · [Grok](https://usejianmu.ai/docs/grok) · [Mistral](https://usejianmu.ai/docs/mistral) · [OpenRouter](https://usejianmu.ai/docs/openrouter) · [GitHub Copilot](https://usejianmu.ai/docs/copilot) · [Ollama](https://usejianmu.ai/docs/ollama)
 
 ## FAQ
 
@@ -1153,7 +1153,7 @@ OpenCode’s config in ~/.config/opencode (or $OPENCODE_CONFIG_DIR): the first o
 
 Pick one of OpenCode’s own models on its row in jianmu, or run `jianmu opencode default`. It puts back the model and `small_model` you had and removes jianmu’s provider.
 
-Other agents: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Models in Codex](https://usejianmu.ai/docs/codex-models), [Models in Gemini CLI](https://usejianmu.ai/docs/gemini-cli-models), [OpenClaw on any model](https://usejianmu.ai/docs/openclaw), [OpenChamber on any model](https://usejianmu.ai/docs/openchamber). Stuck? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+Other agents: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Models in Codex](https://usejianmu.ai/docs/codex-models), [Models in Gemini CLI](https://usejianmu.ai/docs/gemini-cli-models), [OpenClaw on any model](https://usejianmu.ai/docs/openclaw), [OpenChamber on any model](https://usejianmu.ai/docs/openchamber). Stuck? Open an issue on GitHub.
 
 ---
 
@@ -1554,7 +1554,7 @@ Yes. The plan endpoints serve OpenAI Responses, so jianmu passes Codex's request
 
 Edit the Volcengine Ark provider and add the account's AccessKey ID and Secret. Ark tells the windows only through its control plane; the row then shows the 5-hour, weekly and monthly windows.
 
-The same for other providers: [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Per-agent guides: [Claude Code with other models](https://usejianmu.ai/docs/claude-code-models), [Codex with other models](https://usejianmu.ai/docs/codex-models). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+The same for other providers: [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Per-agent guides: [Claude Code with other models](https://usejianmu.ai/docs/claude-code-models), [Codex with other models](https://usejianmu.ai/docs/codex-models). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -1621,7 +1621,7 @@ Tencent moved the personal plan to tokenhub.tencentmaas.com. A provider in jianm
 
 For the enterprise plan, yes: add the account's SecretId and SecretKey in the provider's editor, and the Usage page shows the cycle's use and its reset. The personal plan has no API for it; see Tencent Cloud's console.
 
-The same for other providers: [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Tencent's own coding agent: [CodeBuddy on any model](https://usejianmu.ai/docs/codebuddy). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+The same for other providers: [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Tencent's own coding agent: [CodeBuddy on any model](https://usejianmu.ai/docs/codebuddy). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -1681,7 +1681,7 @@ Mostly. deepseek-v4-flash, deepseek-v3.2 and glm-5 are the enterprise plan's alo
 
 Yes. Qianfan's plan endpoints serve OpenAI Responses, so jianmu passes Codex's requests through. Run jianmu codex baidu-qianfan/deepseek-v4-pro, or pick it on Codex's row.
 
-The same for other providers: [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [Tencent Cloud](https://usejianmu.ai/docs/tencent-cloud), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+The same for other providers: [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [Tencent Cloud](https://usejianmu.ai/docs/tencent-cloud), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -1744,7 +1744,7 @@ No. cloud.siliconflow.com is another account, with its own keys and balance. Set
 
 SiliconFlow retired its balance API on 2026-08-14 and has no new one yet. jianmu's card takes you to the console, where the balance and vouchers are shown.
 
-The same for other providers: [ModelScope](https://usejianmu.ai/docs/modelscope), [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+The same for other providers: [ModelScope](https://usejianmu.ai/docs/modelscope), [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -1807,7 +1807,7 @@ No. ModelScope's API-Inference is at api-inference.modelscope.cn on a ModelScope
 
 Yes. ModelScope serves Responses, so jianmu passes Codex's requests through. Run jianmu codex modelscope/ZhipuAI/GLM-4.6.
 
-The same for other providers: [SiliconFlow](https://usejianmu.ai/docs/siliconflow), [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+The same for other providers: [SiliconFlow](https://usejianmu.ai/docs/siliconflow), [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -1866,7 +1866,7 @@ The Token Plan's quota is spent only at /plan/v2 and /plan/anthropic; requests t
 
 jianmu gives glm-5.3, glm-5.1, kimi-k2.6, deepseek-v4.1-flash and deepseek-v4-flash until Huawei's list is fetched, and then serves that list.
 
-The same for other providers: [Tencent Cloud](https://usejianmu.ai/docs/tencent-cloud), [Baidu Qianfan](https://usejianmu.ai/docs/baidu-qianfan), [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+The same for other providers: [Tencent Cloud](https://usejianmu.ai/docs/tencent-cloud), [Baidu Qianfan](https://usejianmu.ai/docs/baidu-qianfan), [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -1931,7 +1931,7 @@ Yes. Each MiMo region serves OpenAI Responses, so jianmu passes Codex's requests
 
 Yes, but not in this provider. The MiMo app subscription signed in with a Xiaomi account is served by the community plugin @magpie-community/opencode-mimo-auth; install it from jianmu's Plugins page.
 
-The same for other providers: [Tencent Cloud](https://usejianmu.ai/docs/tencent-cloud), [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+The same for other providers: [Tencent Cloud](https://usejianmu.ai/docs/tencent-cloud), [Volcengine Ark](https://usejianmu.ai/docs/volcengine), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -1999,7 +1999,7 @@ Yes. StepFun has no Responses endpoint, so jianmu converts Codex's requests to C
 
 Yes, once the platform's sign-in is brought over: sign in on platform.stepfun.ai or .com in your browser, run jianmu's bookmarklet and paste what it copies into jianmu. The balance needs only the key.
 
-The same for other providers: [Xiaomi MiMo](https://usejianmu.ai/docs/xiaomi-mimo), [Huawei Cloud MaaS](https://usejianmu.ai/docs/huaweicloud), [MiniMax](https://usejianmu.ai/docs/minimax), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+The same for other providers: [Xiaomi MiMo](https://usejianmu.ai/docs/xiaomi-mimo), [Huawei Cloud MaaS](https://usejianmu.ai/docs/huaweicloud), [MiniMax](https://usejianmu.ai/docs/minimax), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -2062,7 +2062,7 @@ LongCat takes the key only as Authorization: Bearer and refuses x-api-key alone.
 
 Yes. longcat.chat and longcat.ai accounts share api.longcat.chat; add LongCat in jianmu for either.
 
-The same for other providers: [StepFun](https://usejianmu.ai/docs/stepfun), [Xiaomi MiMo](https://usejianmu.ai/docs/xiaomi-mimo), [DeepSeek](https://usejianmu.ai/docs/deepseek), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+The same for other providers: [StepFun](https://usejianmu.ai/docs/stepfun), [Xiaomi MiMo](https://usejianmu.ai/docs/xiaomi-mimo), [DeepSeek](https://usejianmu.ai/docs/deepseek), [GLM Coding Plan](https://usejianmu.ai/docs/glm), [Kimi](https://usejianmu.ai/docs/kimi), [DeepSeek](https://usejianmu.ai/docs/deepseek), [Qwen](https://usejianmu.ai/docs/qwen). Hit an error? See [troubleshooting](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -3674,7 +3674,7 @@ jianmu keeps a hash of it (for the cache) and the classifier’s answer, in memo
 
 That depends on the classifier and on how distinct your intents are. With a few clearly different kinds, a small model picks well; with overlapping ones it will sometimes guess. Since a wrong or missing answer only changes which model answers, start with two or three broad intents, watch the trace for a day and adjust the wording.
 
-Questions or a setup worth sharing? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues). Routing groups in general are covered in [Get started](https://usejianmu.ai/docs/start#routing).
+Questions or a setup worth sharing? Open an issue on GitHub. Routing groups in general are covered in [Get started](https://usejianmu.ai/docs/start#routing).
 
 ---
 
@@ -3837,7 +3837,7 @@ Desktop’s gateway-mode window has no translation of its own. Switching back br
 
 No. They stay in Desktop’s own profile and come back when you switch back, or you can import them with Settings → Import.
 
-The same models in the terminal: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models) and [ChatGPT in Claude Code](https://usejianmu.ai/docs/claude-code-chatgpt). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+The same models in the terminal: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models) and [ChatGPT in Claude Code](https://usejianmu.ai/docs/claude-code-chatgpt). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -3895,7 +3895,7 @@ No. It writes only its own provider, the default model and, if you have one, the
 
 Yes. It reads OPENCLAW_PROFILE, OPENCLAW_STATE_DIR, OPENCLAW_CONFIG_PATH and OPENCLAW_HOME the way OpenClaw does.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Hermes Agent on any model](https://usejianmu.ai/docs/hermes), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models) and [nanobot on any model](https://usejianmu.ai/docs/nanobot). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Hermes Agent on any model](https://usejianmu.ai/docs/hermes), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models) and [nanobot on any model](https://usejianmu.ai/docs/nanobot). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -3959,7 +3959,7 @@ jianmu’s provider stays so its models remain in Hermes’s picker. Switch back
 
 No. It adds its own provider and changes only model.provider, model.default and, when you set it, the reasoning effort.
 
-More agents on the same models: [OpenClaw on any model](https://usejianmu.ai/docs/openclaw), [Models in OpenCode](https://usejianmu.ai/docs/opencode-models) and [Cline on any model](https://usejianmu.ai/docs/cline). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [OpenClaw on any model](https://usejianmu.ai/docs/openclaw), [Models in OpenCode](https://usejianmu.ai/docs/opencode-models) and [Cline on any model](https://usejianmu.ai/docs/cline). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -4021,7 +4021,7 @@ Cline refuses a provider it doesn’t know when a session starts, so jianmu uses
 
 Its picker lists jianmu’s models under jianmu; pick the model there, since the app doesn’t read it from Cline’s files.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Hermes Agent on any model](https://usejianmu.ai/docs/hermes), [Goose on any model](https://usejianmu.ai/docs/goose) and [Zoo Code on any model](https://usejianmu.ai/docs/zoo-code). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Hermes Agent on any model](https://usejianmu.ai/docs/hermes), [Goose on any model](https://usejianmu.ai/docs/goose) and [Zoo Code on any model](https://usejianmu.ai/docs/zoo-code). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -4079,7 +4079,7 @@ Yes. The CLI and the desktop app read the same config, so both use the model on 
 
 Yes. jianmu sets up a Goose in a WSL distro too, with the gateway’s address as the distro reaches it.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Cline on any model](https://usejianmu.ai/docs/cline) and [Droid on any model](https://usejianmu.ai/docs/droid). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Cline on any model](https://usejianmu.ai/docs/cline) and [Droid on any model](https://usejianmu.ai/docs/droid). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -4132,7 +4132,7 @@ That model doesn’t reason. For one that does, jianmu gives it a starting effor
 
 No. Your custom models stay as they were and in front of jianmu’s.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Goose on any model](https://usejianmu.ai/docs/goose) and [Zed on any model](https://usejianmu.ai/docs/zed). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Goose on any model](https://usejianmu.ai/docs/goose) and [Zed on any model](https://usejianmu.ai/docs/zed). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -4185,7 +4185,7 @@ That model doesn’t think. For one that does, jianmu sets reasoning_effort, and
 
 No. jianmu sets the agent panel’s default model and adds a provider; edit predictions are left as they were.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Droid on any model](https://usejianmu.ai/docs/droid) and [Crush on any model](https://usejianmu.ai/docs/crush). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Droid on any model](https://usejianmu.ai/docs/droid) and [Crush on any model](https://usejianmu.ai/docs/crush). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -4244,7 +4244,7 @@ Lighter tasks next to the main work. Set it on Crush’s row as small, to any mo
 
 Yes. jianmu sets up a Crush in a WSL distro too, with the gateway’s address as the distro reaches it.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Zed on any model](https://usejianmu.ai/docs/zed), [Raycast on any model](https://usejianmu.ai/docs/raycast) and [jcode on any model](https://usejianmu.ai/docs/jcode). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Zed on any model](https://usejianmu.ai/docs/zed), [Raycast on any model](https://usejianmu.ai/docs/raycast) and [jcode on any model](https://usejianmu.ai/docs/jcode). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -4304,7 +4304,7 @@ No. Raycast watches providers.yaml and picks up jianmu’s entry when it changes
 
 Yes. Every model is listed with tools on, and the gateway carries tool calls to each model’s provider.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Obsidian on any model](https://usejianmu.ai/docs/obsidian), [Crush on any model](https://usejianmu.ai/docs/crush) and [Copilot CLI on any model](https://usejianmu.ai/docs/copilot-cli). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Obsidian on any model](https://usejianmu.ai/docs/obsidian), [Crush on any model](https://usejianmu.ai/docs/crush) and [Copilot CLI on any model](https://usejianmu.ai/docs/copilot-cli). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -4364,7 +4364,7 @@ Copilot names a model of one of its providers as provider/model, and jianmu’s 
 
 Yes. jianmu only touches its own provider and models in providers.json; yours stay as they are.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Raycast on any model](https://usejianmu.ai/docs/raycast) and [Qwen Code on any model](https://usejianmu.ai/docs/qwen-code). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Raycast on any model](https://usejianmu.ai/docs/raycast) and [Qwen Code on any model](https://usejianmu.ai/docs/qwen-code). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -4417,7 +4417,7 @@ Qwen Code reads a session’s model when the session starts. Start a new one, or
 
 Yes. jianmu sets up a Qwen Code in a WSL distro too.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Copilot CLI on any model](https://usejianmu.ai/docs/copilot-cli) and [Kimi Code on any model](https://usejianmu.ai/docs/kimi-code). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Copilot CLI on any model](https://usejianmu.ai/docs/copilot-cli) and [Kimi Code on any model](https://usejianmu.ai/docs/kimi-code). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -4478,7 +4478,7 @@ Yes. Where there is no ~/.kimi-code, jianmu writes to kimi-cli’s ~/.kimi, with
 
 Yes. jianmu sets up a Kimi Code in a WSL distro too, its provider pointing at the gateway as the distro reaches it.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Qwen Code on any model](https://usejianmu.ai/docs/qwen-code) and [Pi on any model](https://usejianmu.ai/docs/pi). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Qwen Code on any model](https://usejianmu.ai/docs/qwen-code) and [Pi on any model](https://usejianmu.ai/docs/pi). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -4543,7 +4543,7 @@ In that folder, with ~ expanded. A relative path is ignored, and jianmu uses ~/.
 
 Yes. jianmu sets up a Pi in a WSL distro too, its provider pointing at the gateway as the distro reaches it.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Kimi Code on any model](https://usejianmu.ai/docs/kimi-code), [Cursor Private Inference on any model](https://usejianmu.ai/docs/cursor-private-inference) and [Prime Agent on any model](https://usejianmu.ai/docs/prime-agent). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Kimi Code on any model](https://usejianmu.ai/docs/kimi-code), [Cursor Private Inference on any model](https://usejianmu.ai/docs/cursor-private-inference) and [Prime Agent on any model](https://usejianmu.ai/docs/prime-agent). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -4601,7 +4601,7 @@ The build keeps its first model list until it quits. Quit the app itself, not on
 
 Yes. jianmu sets the variables in the registry’s Environment on Windows and in environment.d on Linux, and finds the Linux AppImage where you downloaded it.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Pi on any model](https://usejianmu.ai/docs/pi) and [Antigravity on any model](https://usejianmu.ai/docs/antigravity). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Pi on any model](https://usejianmu.ai/docs/pi) and [Antigravity on any model](https://usejianmu.ai/docs/antigravity). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -4666,7 +4666,7 @@ That is the app’s default for models it doesn’t know. jianmu points its cata
 
 Yes. agy follows the app’s gateway, or runs on its own row through the Gemini API, with an agy shell function so the command just works.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Gemini CLI](https://usejianmu.ai/docs/gemini-cli-models), [Cursor Private Inference on any model](https://usejianmu.ai/docs/cursor-private-inference) and [Snow CLI on any model](https://usejianmu.ai/docs/snow-cli). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Models in Gemini CLI](https://usejianmu.ai/docs/gemini-cli-models), [Cursor Private Inference on any model](https://usejianmu.ai/docs/cursor-private-inference) and [Snow CLI on any model](https://usejianmu.ai/docs/snow-cli). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -4733,7 +4733,7 @@ jianmu sets maxContextTokens and maxTokens from its catalog for the model you pi
 
 Chat Completions (requestMethod chat). The row warns when jianmu’s profile is set to another one.
 
-More agents on the same models: [Models in Gemini CLI](https://usejianmu.ai/docs/gemini-cli-models), [Cursor Private Inference on any model](https://usejianmu.ai/docs/cursor-private-inference), [Antigravity on any model](https://usejianmu.ai/docs/antigravity) and [JetBrains Air on any model](https://usejianmu.ai/docs/jetbrains-air). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in Gemini CLI](https://usejianmu.ai/docs/gemini-cli-models), [Cursor Private Inference on any model](https://usejianmu.ai/docs/cursor-private-inference), [Antigravity on any model](https://usejianmu.ai/docs/antigravity) and [JetBrains Air on any model](https://usejianmu.ai/docs/jetbrains-air). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -4802,7 +4802,7 @@ Usually a provider key such as OPENAI_API_KEY is set in the environment Air star
 
 Yes, through the Air plugin (bundled with 2026.3, from Marketplace in 2026.2). Connect the Air (JetBrains IDEs) row and restart the IDE.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Antigravity on any model](https://usejianmu.ai/docs/antigravity), [CodeBuddy on any model](https://usejianmu.ai/docs/codebuddy) and [Snow CLI on any model](https://usejianmu.ai/docs/snow-cli). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Antigravity on any model](https://usejianmu.ai/docs/antigravity), [CodeBuddy on any model](https://usejianmu.ai/docs/codebuddy) and [Snow CLI on any model](https://usejianmu.ai/docs/snow-cli). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -4882,7 +4882,7 @@ Yes. Both CLI editions are one npm package, and CodeBuddy.app and CodeBuddy CN.a
 
 CodeBuddy Code reads its model when a session starts. Restart codebuddy or run /clear. In the IDE, pick the model in its model picker.
 
-More agents on the same models: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Kimi Code on any model](https://usejianmu.ai/docs/kimi-code), [Qwen Code on any model](https://usejianmu.ai/docs/qwen-code) and [T3 Code on any model](https://usejianmu.ai/docs/t3-code). Tencent Cloud's models: [Tencent Cloud](https://usejianmu.ai/docs/tencent-cloud). Notes on the same models: [Obsidian on any model](https://usejianmu.ai/docs/obsidian). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Kimi Code on any model](https://usejianmu.ai/docs/kimi-code), [Qwen Code on any model](https://usejianmu.ai/docs/qwen-code) and [T3 Code on any model](https://usejianmu.ai/docs/t3-code). Tencent Cloud's models: [Tencent Cloud](https://usejianmu.ai/docs/tencent-cloud). Notes on the same models: [Obsidian on any model](https://usejianmu.ai/docs/obsidian). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -4960,7 +4960,7 @@ Reload Copilot in Obsidian's Settings › Community plugins, or restart Obsidian
 
 No. Its free plugin embeds with a local model only; its API providers are in the closed Pro plugin, with keys in the keychain jianmu can't write.
 
-More apps on the same models: [Raycast](https://usejianmu.ai/docs/raycast), [Cherry Studio](https://usejianmu.ai/docs/cherry-studio) and [CodeBuddy on any model](https://usejianmu.ai/docs/codebuddy). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More apps on the same models: [Raycast](https://usejianmu.ai/docs/raycast), [Cherry Studio](https://usejianmu.ai/docs/cherry-studio) and [CodeBuddy on any model](https://usejianmu.ai/docs/codebuddy). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5039,7 +5039,7 @@ No. Codex's settings are launch arguments of the jianmu · Codex instance alone;
 
 Check the env in ~/.claude/settings.json: a Claude Code routed elsewhere there, or with a cloud switch such as Bedrock on, takes the jianmu instance's requests there.
 
-More agents on the same models: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Models in Codex](https://usejianmu.ai/docs/codex-models), [CodeBuddy on any model](https://usejianmu.ai/docs/codebuddy), [Craft Agents on any model](https://usejianmu.ai/docs/craft-agents) and [Every jianmu model in Paseo](https://usejianmu.ai/docs/paseo). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [Models in Codex](https://usejianmu.ai/docs/codex-models), [CodeBuddy on any model](https://usejianmu.ai/docs/codebuddy), [Craft Agents on any model](https://usejianmu.ai/docs/craft-agents) and [Every jianmu model in Paseo](https://usejianmu.ai/docs/paseo). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5116,7 +5116,7 @@ A session keeps the connection it started on. Start a new session; a workspace's
 
 Craft Agents won't load a config.json without its workspaces, so jianmu never makes one. Run Craft Agents once, then set it up.
 
-More agents on the same models: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [T3 Code on any model](https://usejianmu.ai/docs/t3-code) and [CodeBuddy on any model](https://usejianmu.ai/docs/codebuddy). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [T3 Code on any model](https://usejianmu.ai/docs/t3-code) and [CodeBuddy on any model](https://usejianmu.ai/docs/codebuddy). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5190,7 +5190,7 @@ That project has a default model of its own in settings.json, which goes first t
 
 The small model: smallModelOverride once smallModelUseDefault is false, else OpenCode's small_model.
 
-More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [T3 Code on any model](https://usejianmu.ai/docs/t3-code) and [Craft Agents on any model](https://usejianmu.ai/docs/craft-agents). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [T3 Code on any model](https://usejianmu.ai/docs/t3-code) and [Craft Agents on any model](https://usejianmu.ai/docs/craft-agents). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5271,7 +5271,7 @@ No. jianmu stashes agents.defaults.modelPreset and takes it out (it would go ove
 
 Yes. jianmu sets up a nanobot in a WSL distro too.
 
-More agents on the same models: [OpenClaw on any model](https://usejianmu.ai/docs/openclaw), [Hermes Agent on any model](https://usejianmu.ai/docs/hermes), [OpenChamber on any model](https://usejianmu.ai/docs/openchamber) and [AstrBot on any model](https://usejianmu.ai/docs/astrbot). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [OpenClaw on any model](https://usejianmu.ai/docs/openclaw), [Hermes Agent on any model](https://usejianmu.ai/docs/hermes), [OpenChamber on any model](https://usejianmu.ai/docs/openchamber) and [AstrBot on any model](https://usejianmu.ai/docs/astrbot). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5362,7 +5362,7 @@ A WebUI save most likely wrote the whole file back. Connect AstrBot again in jia
 
 Not on its own: jianmu can't know the container's data volume, and this machine's loopback isn't the container's.
 
-More agents on the same models: [nanobot on any model](https://usejianmu.ai/docs/nanobot), [QwenPaw on any model](https://usejianmu.ai/docs/qwenpaw), [OpenClaw on any model](https://usejianmu.ai/docs/openclaw) and [Every model in Cherry Studio, through jianmu](https://usejianmu.ai/docs/cherry-studio). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [nanobot on any model](https://usejianmu.ai/docs/nanobot), [QwenPaw on any model](https://usejianmu.ai/docs/qwenpaw), [OpenClaw on any model](https://usejianmu.ai/docs/openclaw) and [Every model in Cherry Studio, through jianmu](https://usejianmu.ai/docs/cherry-studio). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5423,7 +5423,7 @@ Platform custom (OpenAI-compatible), at http://127.0.0.1:3425/v1, or the gateway
 
 jianmu lists AionUi once it has run on this computer. Open AionUi once, then look again.
 
-More desktop apps on the same models: [Every model in Cherry Studio, through jianmu](https://usejianmu.ai/docs/cherry-studio) and [AstrBot on any model](https://usejianmu.ai/docs/astrbot). Using coding agents too? See [Subscriptions in any agent](https://usejianmu.ai/docs/subscriptions). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More desktop apps on the same models: [Every model in Cherry Studio, through jianmu](https://usejianmu.ai/docs/cherry-studio) and [AstrBot on any model](https://usejianmu.ai/docs/astrbot). Using coding agents too? See [Subscriptions in any agent](https://usejianmu.ai/docs/subscriptions). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5503,7 +5503,7 @@ Yes. QwenPaw was CoPaw; with a legacy ~/.copaw there, jianmu uses it as the work
 
 Yes. The default agent is the qwenpaw row in jianmu and any other is qwenpaw#, each with its own model and effort.
 
-More agents on the same models: [AstrBot on any model](https://usejianmu.ai/docs/astrbot), [nanobot on any model](https://usejianmu.ai/docs/nanobot) and [OpenClaw on any model](https://usejianmu.ai/docs/openclaw). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [AstrBot on any model](https://usejianmu.ai/docs/astrbot), [nanobot on any model](https://usejianmu.ai/docs/nanobot) and [OpenClaw on any model](https://usejianmu.ai/docs/openclaw). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5580,7 +5580,7 @@ No. The JetBrains build is handed an empty configuration on every start, so the 
 
 An imported profile lives in Zoo Code's encrypted secret storage, which jianmu can't write. jianmu stops the import and puts the setting back; the profile is yours to switch from or delete in Zoo Code.
 
-More agents on the same models: [Cline on any model](https://usejianmu.ai/docs/cline), [Goose on any model](https://usejianmu.ai/docs/goose) and [Hermes Agent on any model](https://usejianmu.ai/docs/hermes). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Cline on any model](https://usejianmu.ai/docs/cline), [Goose on any model](https://usejianmu.ai/docs/goose) and [Hermes Agent on any model](https://usejianmu.ai/docs/hermes). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5660,7 +5660,7 @@ jcode reads its settings at start-up. Restart the open jcode session.
 
 Yes. jianmu removes only [providers.jianmu], and puts [provider] back when jcode still starts on jianmu; every other key stays as written.
 
-More agents on the same models: [Crush on any model](https://usejianmu.ai/docs/crush), [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Goose on any model](https://usejianmu.ai/docs/goose) and [Reasonix Studio on any model](https://usejianmu.ai/docs/reasonix). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Crush on any model](https://usejianmu.ai/docs/crush), [Models in OpenCode](https://usejianmu.ai/docs/opencode-models), [Goose on any model](https://usejianmu.ai/docs/goose) and [Reasonix Studio on any model](https://usejianmu.ai/docs/reasonix). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5730,7 +5730,7 @@ Paseo reads its model list when its daemon starts. Restart Paseo's daemon.
 
 No. jianmu adds and removes only entries whose description ends via jianmu; yours come first and keep their place.
 
-More agents on the same models: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [T3 Code on any model](https://usejianmu.ai/docs/t3-code) and [Craft Agents on any model](https://usejianmu.ai/docs/craft-agents). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Models in Claude Code](https://usejianmu.ai/docs/claude-code-models), [T3 Code on any model](https://usejianmu.ai/docs/t3-code) and [Craft Agents on any model](https://usejianmu.ai/docs/craft-agents). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5817,7 +5817,7 @@ Reasonix reads global settings at startup. Start a new Studio or CLI process; a 
 
 No. jianmu adds and removes only the provider named jianmu and JIANMU_REASONIX_API_KEY, and stops with an error on a same-named entry it didn't make.
 
-More agents on the same models: [jcode on any model](https://usejianmu.ai/docs/jcode), [Crush on any model](https://usejianmu.ai/docs/crush), [Models in OpenCode](https://usejianmu.ai/docs/opencode-models) and [AtomCode on any model](https://usejianmu.ai/docs/atomcode). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [jcode on any model](https://usejianmu.ai/docs/jcode), [Crush on any model](https://usejianmu.ai/docs/crush), [Models in OpenCode](https://usejianmu.ai/docs/opencode-models) and [AtomCode on any model](https://usejianmu.ai/docs/atomcode). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5899,7 +5899,7 @@ AtomCode reads its settings at start-up. Restart the open atomcode sessions.
 
 Yes. jianmu stashes default_provider and default_model when it steps in and puts them back when it steps out, where AtomCode still has that model.
 
-More agents on the same models: [Reasonix Studio on any model](https://usejianmu.ai/docs/reasonix), [jcode on any model](https://usejianmu.ai/docs/jcode), [Crush on any model](https://usejianmu.ai/docs/crush) and [Shelley on any model](https://usejianmu.ai/docs/shelley). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Reasonix Studio on any model](https://usejianmu.ai/docs/reasonix), [jcode on any model](https://usejianmu.ai/docs/jcode), [Crush on any model](https://usejianmu.ai/docs/crush) and [Shelley on any model](https://usejianmu.ai/docs/shelley). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -5972,7 +5972,7 @@ The default profile applies to new conversations. Change an open one in its own 
 
 No. jianmu deletes only the model ids it made; one you made by hand, even at the gateway, stays yours.
 
-More agents on the same models: [AtomCode on any model](https://usejianmu.ai/docs/atomcode), [Reasonix Studio on any model](https://usejianmu.ai/docs/reasonix), [jcode on any model](https://usejianmu.ai/docs/jcode) and [Cindy on any model](https://usejianmu.ai/docs/cindy). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [AtomCode on any model](https://usejianmu.ai/docs/atomcode), [Reasonix Studio on any model](https://usejianmu.ai/docs/reasonix), [jcode on any model](https://usejianmu.ai/docs/jcode) and [Cindy on any model](https://usejianmu.ai/docs/cindy). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6047,7 +6047,7 @@ Nothing on this computer opens cindy:// links, or the program that registered th
 
 jianmu lists Cindy once it has run on this computer and made its data folder. Open Cindy once, then look again.
 
-More desktop apps on the same models: [AionUi on any model](https://usejianmu.ai/docs/aionui), [Every model in Cherry Studio, through jianmu](https://usejianmu.ai/docs/cherry-studio), [Shelley on any model](https://usejianmu.ai/docs/shelley) and [Lody on any model](https://usejianmu.ai/docs/lody). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More desktop apps on the same models: [AionUi on any model](https://usejianmu.ai/docs/aionui), [Every model in Cherry Studio, through jianmu](https://usejianmu.ai/docs/cherry-studio), [Shelley on any model](https://usejianmu.ai/docs/shelley) and [Lody on any model](https://usejianmu.ai/docs/lody). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6123,7 +6123,7 @@ That is xdg-open finding no handler for lody://. jianmu runs Lody from its deskt
 
 Lody has no public status API, and jianmu doesn't guess. Once you've confirmed, Jianmu is in Lody's provider list.
 
-More desktop apps on the same models: [Cindy on any model](https://usejianmu.ai/docs/cindy), [AionUi on any model](https://usejianmu.ai/docs/aionui), [Shelley on any model](https://usejianmu.ai/docs/shelley) and [Empryo on any model](https://usejianmu.ai/docs/empryo). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More desktop apps on the same models: [Cindy on any model](https://usejianmu.ai/docs/cindy), [AionUi on any model](https://usejianmu.ai/docs/aionui), [Shelley on any model](https://usejianmu.ai/docs/shelley) and [Empryo on any model](https://usejianmu.ai/docs/empryo). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6197,7 +6197,7 @@ Yes. A project's .empryo/config.json goes over ~/.empryo/config.json; if it sets
 
 Yes. jianmu kept the defaultModel you had and puts it back; your own providers were never changed.
 
-More agents on the same models: [Lody on any model](https://usejianmu.ai/docs/lody), [AtomCode on any model](https://usejianmu.ai/docs/atomcode), [Crush on any model](https://usejianmu.ai/docs/crush) and [miniQ on any model](https://usejianmu.ai/docs/miniq). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Lody on any model](https://usejianmu.ai/docs/lody), [AtomCode on any model](https://usejianmu.ai/docs/atomcode), [Crush on any model](https://usejianmu.ai/docs/crush) and [miniQ on any model](https://usejianmu.ai/docs/miniq). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6276,7 +6276,7 @@ auto guesses the protocol from a model's name and could pick Responses or Anthro
 
 No. jianmu changes only settings.json's provider, and switching back restores the one you had.
 
-More agents on the same models: [Empryo on any model](https://usejianmu.ai/docs/empryo), [Lody on any model](https://usejianmu.ai/docs/lody), [Cindy on any model](https://usejianmu.ai/docs/cindy) and [OpenBot on any model](https://usejianmu.ai/docs/openbot). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Empryo on any model](https://usejianmu.ai/docs/empryo), [Lody on any model](https://usejianmu.ai/docs/lody), [Cindy on any model](https://usejianmu.ai/docs/cindy) and [OpenBot on any model](https://usejianmu.ai/docs/openbot). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6373,7 +6373,7 @@ jianmu writes only the models picked for OpenBot, at most 64, and skips ids Open
 
 OpenBot reads custom endpoints only at start-up, so restart it. Don't save an endpoint in OpenBot before that, or it writes jianmu's endpoint out.
 
-More desktop apps on the same models: [Lody on any model](https://usejianmu.ai/docs/lody), [Cindy on any model](https://usejianmu.ai/docs/cindy), [miniQ on any model](https://usejianmu.ai/docs/miniq) and [Tuanjie Cowork on any model](https://usejianmu.ai/docs/tuanjie-cowork). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More desktop apps on the same models: [Lody on any model](https://usejianmu.ai/docs/lody), [Cindy on any model](https://usejianmu.ai/docs/cindy), [miniQ on any model](https://usejianmu.ai/docs/miniq) and [Tuanjie Cowork on any model](https://usejianmu.ai/docs/tuanjie-cowork). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6453,7 +6453,7 @@ No. jianmu adds and removes only entries with the id jianmu. If you have one of 
 
 Restart Tuanjie Cowork. While it runs, jianmu says so too.
 
-More desktop apps on the same models: [OpenBot on any model](https://usejianmu.ai/docs/openbot), [miniQ on any model](https://usejianmu.ai/docs/miniq), [Cindy on any model](https://usejianmu.ai/docs/cindy) and [DS Bot on any model](https://usejianmu.ai/docs/ds-bot). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More desktop apps on the same models: [OpenBot on any model](https://usejianmu.ai/docs/openbot), [miniQ on any model](https://usejianmu.ai/docs/miniq), [Cindy on any model](https://usejianmu.ai/docs/cindy) and [DS Bot on any model](https://usejianmu.ai/docs/ds-bot). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6535,7 +6535,7 @@ Yes. jianmu reads dataDir from DS Bot's locations.json. When it can't be read, j
 
 The plugin runs on ~/.dsh, so its model follows jianmu's DSH row: pick a model for DSH on the Agents page.
 
-More desktop apps on the same models: [Tuanjie Cowork on any model](https://usejianmu.ai/docs/tuanjie-cowork), [OpenBot on any model](https://usejianmu.ai/docs/openbot), [miniQ on any model](https://usejianmu.ai/docs/miniq) and [OpenHanako on any model](https://usejianmu.ai/docs/openhanako). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More desktop apps on the same models: [Tuanjie Cowork on any model](https://usejianmu.ai/docs/tuanjie-cowork), [OpenBot on any model](https://usejianmu.ai/docs/openbot), [miniQ on any model](https://usejianmu.ai/docs/miniq) and [OpenHanako on any model](https://usejianmu.ai/docs/openhanako). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6610,7 +6610,7 @@ Your allowedModels doesn't list it. jianmu leaves that list to you; add the mode
 
 By the key jianmu gives it, jianmu-prime-agent, since its requests carry no User-Agent.
 
-More agents on the same models: [Pi on any model](https://usejianmu.ai/docs/pi), [Kimi Code on any model](https://usejianmu.ai/docs/kimi-code), [DS Bot on any model](https://usejianmu.ai/docs/ds-bot) and [Muse Code on any model](https://usejianmu.ai/docs/muse-code). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Pi on any model](https://usejianmu.ai/docs/pi), [Kimi Code on any model](https://usejianmu.ai/docs/kimi-code), [DS Bot on any model](https://usejianmu.ai/docs/ds-bot) and [Muse Code on any model](https://usejianmu.ai/docs/muse-code). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6680,7 +6680,7 @@ Not while it runs: jianmu goes through its local API and the models reload at on
 
 Yes. jianmu stashed it and puts it back; if OpenHanako no longer has it, the agent goes to OpenHanako's first model of its own.
 
-More desktop apps on the same models: [DS Bot on any model](https://usejianmu.ai/docs/ds-bot), [Tuanjie Cowork on any model](https://usejianmu.ai/docs/tuanjie-cowork), [OpenBot on any model](https://usejianmu.ai/docs/openbot) and [Kun on any model](https://usejianmu.ai/docs/kun). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More desktop apps on the same models: [DS Bot on any model](https://usejianmu.ai/docs/ds-bot), [Tuanjie Cowork on any model](https://usejianmu.ai/docs/tuanjie-cowork), [OpenBot on any model](https://usejianmu.ai/docs/openbot) and [Kun on any model](https://usejianmu.ai/docs/kun). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6748,7 +6748,7 @@ Yes. The desktop app and the kun TUI are both clients of kun serve and share its
 
 Yes. jianmu stashed the default Kun had, picks it again, then removes its connection.
 
-More desktop apps on the same models: [OpenHanako on any model](https://usejianmu.ai/docs/openhanako), [DS Bot on any model](https://usejianmu.ai/docs/ds-bot), [Tuanjie Cowork on any model](https://usejianmu.ai/docs/tuanjie-cowork) and [Alma on any model](https://usejianmu.ai/docs/alma). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More desktop apps on the same models: [OpenHanako on any model](https://usejianmu.ai/docs/openhanako), [DS Bot on any model](https://usejianmu.ai/docs/ds-bot), [Tuanjie Cowork on any model](https://usejianmu.ai/docs/tuanjie-cowork) and [Alma on any model](https://usejianmu.ai/docs/alma). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6815,7 +6815,7 @@ jianmu tells Alma each model's capabilities: whether it reasons, its thinking le
 
 jianmu's provider is removed, a default model of jianmu's is cleared for Alma to pick, and the image generation model goes back to Auto.
 
-More desktop apps on the same models: [Kun on any model](https://usejianmu.ai/docs/kun), [Every model in Cherry Studio, through jianmu](https://usejianmu.ai/docs/cherry-studio), [OpenHanako on any model](https://usejianmu.ai/docs/openhanako) and [OpenPencil on any model](https://usejianmu.ai/docs/openpencil). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More desktop apps on the same models: [Kun on any model](https://usejianmu.ai/docs/kun), [Every model in Cherry Studio, through jianmu](https://usejianmu.ai/docs/cherry-studio), [OpenHanako on any model](https://usejianmu.ai/docs/openhanako) and [OpenPencil on any model](https://usejianmu.ai/docs/openpencil). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6894,7 +6894,7 @@ OpenPencil v0.8.4 reads only the model field, so it lists the first model; later
 
 Yes. jianmu removes only the entry with id jianmu and leaves the rest as it was.
 
-More desktop apps on the same models: [Alma on any model](https://usejianmu.ai/docs/alma), [Kun on any model](https://usejianmu.ai/docs/kun) and [Pi on any model](https://usejianmu.ai/docs/pi). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More desktop apps on the same models: [Alma on any model](https://usejianmu.ai/docs/alma), [Kun on any model](https://usejianmu.ai/docs/kun) and [Pi on any model](https://usejianmu.ai/docs/pi). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -6965,7 +6965,7 @@ Muse Code reads settings.json at start-up. Restart open muse sessions.
 
 Yes. jianmu stashed the endpoint_transport and model you had and puts them back; the file's other keys were never touched.
 
-More agents on the same models: [Prime Agent on any model](https://usejianmu.ai/docs/prime-agent), [Pi on any model](https://usejianmu.ai/docs/pi), [Kimi Code on any model](https://usejianmu.ai/docs/kimi-code) and [Paimon on any model](https://usejianmu.ai/docs/paimon). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Prime Agent on any model](https://usejianmu.ai/docs/prime-agent), [Pi on any model](https://usejianmu.ai/docs/pi), [Kimi Code on any model](https://usejianmu.ai/docs/kimi-code) and [Paimon on any model](https://usejianmu.ai/docs/paimon). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -7038,7 +7038,7 @@ Yes. jianmu writes the model's context window, which Paimon compacts against; wi
 
 Yes. jianmu stashed the model, litellm provider and context window you had and puts them back; the rest of the file was never touched.
 
-More agents on the same models: [Muse Code on any model](https://usejianmu.ai/docs/muse-code), [Prime Agent on any model](https://usejianmu.ai/docs/prime-agent), [Pi on any model](https://usejianmu.ai/docs/pi) and [PenguinHarness on any model](https://usejianmu.ai/docs/penguin). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Muse Code on any model](https://usejianmu.ai/docs/muse-code), [Prime Agent on any model](https://usejianmu.ai/docs/prime-agent), [Pi on any model](https://usejianmu.ai/docs/pi) and [PenguinHarness on any model](https://usejianmu.ai/docs/penguin). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -7120,7 +7120,7 @@ No. It reads its settings again whenever the file's modification time moves.
 
 Yes. jianmu stashed the default_model you had, picks it again if PenguinHarness still has it, and removes the provider and models it added.
 
-More agents on the same models: [Paimon on any model](https://usejianmu.ai/docs/paimon), [Muse Code on any model](https://usejianmu.ai/docs/muse-code), [Prime Agent on any model](https://usejianmu.ai/docs/prime-agent) and [MothX on any model](https://usejianmu.ai/docs/mothx). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Paimon on any model](https://usejianmu.ai/docs/paimon), [Muse Code on any model](https://usejianmu.ai/docs/muse-code), [Prime Agent on any model](https://usejianmu.ai/docs/prime-agent) and [MothX on any model](https://usejianmu.ai/docs/mothx). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -7201,7 +7201,7 @@ jianmu sets thinkingFormat to openai, so MothX sends reasoning_effort, which the
 
 Yes. jianmu takes out the default and the provider it added; when the file says the same as before, the original is put back as it was.
 
-More agents on the same models: [PenguinHarness on any model](https://usejianmu.ai/docs/penguin), [Paimon on any model](https://usejianmu.ai/docs/paimon), [Pi on any model](https://usejianmu.ai/docs/pi) and [Avibe on any model](https://usejianmu.ai/docs/avibe). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [PenguinHarness on any model](https://usejianmu.ai/docs/penguin), [Paimon on any model](https://usejianmu.ai/docs/paimon), [Pi on any model](https://usejianmu.ai/docs/pi) and [Avibe on any model](https://usejianmu.ai/docs/avibe). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -7282,7 +7282,7 @@ The ones you picked for Avibe on jianmu's Agents page. Avibe reads them from the
 
 Switch Avibe back to its default in jianmu, or run jianmu avibe default. jianmu deletes the source it added.
 
-More agents on the same models: [MothX on any model](https://usejianmu.ai/docs/mothx), [PenguinHarness on any model](https://usejianmu.ai/docs/penguin), [Paimon on any model](https://usejianmu.ai/docs/paimon) and [StepCode on any model](https://usejianmu.ai/docs/stepcode). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [MothX on any model](https://usejianmu.ai/docs/mothx), [PenguinHarness on any model](https://usejianmu.ai/docs/penguin), [Paimon on any model](https://usejianmu.ai/docs/paimon) and [StepCode on any model](https://usejianmu.ai/docs/stepcode). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -7449,7 +7449,7 @@ While enabledModels lists models, the default model has to be in it. jianmu adds
 
 Yes. Each role gets back what it had; once nothing is on jianmu, its provider and its enabledModels entry go too.
 
-More agents on the same models: [Pi on any model](https://usejianmu.ai/docs/pi), [StepCode on any model](https://usejianmu.ai/docs/stepcode), [MothX on any model](https://usejianmu.ai/docs/mothx) and [Ante on any model](https://usejianmu.ai/docs/ante). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Pi on any model](https://usejianmu.ai/docs/pi), [StepCode on any model](https://usejianmu.ai/docs/stepcode), [MothX on any model](https://usejianmu.ai/docs/mothx) and [Ante on any model](https://usejianmu.ai/docs/ante). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -7531,7 +7531,7 @@ The gateway takes no key on this computer, and Ante counts a provider with no au
 
 Yes. Your original provider and model go back and jianmu's entry comes out; a choice you made in Ante since stands.
 
-More agents on the same models: [omp on any model](https://usejianmu.ai/docs/omp), [StepCode on any model](https://usejianmu.ai/docs/stepcode), [Avibe on any model](https://usejianmu.ai/docs/avibe) and [Aside on any model](https://usejianmu.ai/docs/aside). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [omp on any model](https://usejianmu.ai/docs/omp), [StepCode on any model](https://usejianmu.ai/docs/stepcode), [Avibe on any model](https://usejianmu.ai/docs/avibe) and [Aside on any model](https://usejianmu.ai/docs/aside). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -7613,7 +7613,7 @@ The one Aside is on, unless you pick one in jianmu, for example jianmu aside acc
 
 Yes. jianmu restores only the settings it changed, from the values it saved before.
 
-More agents on the same models: [Ante on any model](https://usejianmu.ai/docs/ante), [omp on any model](https://usejianmu.ai/docs/omp), [Pi on any model](https://usejianmu.ai/docs/pi) and [fx on any model](https://usejianmu.ai/docs/fx). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Ante on any model](https://usejianmu.ai/docs/ante), [omp on any model](https://usejianmu.ai/docs/omp), [Pi on any model](https://usejianmu.ai/docs/pi) and [fx on any model](https://usejianmu.ai/docs/fx). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -7696,7 +7696,7 @@ fx refuses the whole settings file when model_metadata holds more than 256, so j
 
 The one it talks to without jianmu; Vercel's AI Gateway when none was set.
 
-More agents on the same models: [Aside on any model](https://usejianmu.ai/docs/aside), [Ante on any model](https://usejianmu.ai/docs/ante), [omp on any model](https://usejianmu.ai/docs/omp) and [Grok App on any model](https://usejianmu.ai/docs/grok-app). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [Aside on any model](https://usejianmu.ai/docs/aside), [Ante on any model](https://usejianmu.ai/docs/ante), [omp on any model](https://usejianmu.ai/docs/omp) and [Grok App on any model](https://usejianmu.ai/docs/grok-app). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -7780,7 +7780,7 @@ Yes. Each jianmu model comes with its own effort levels, starting on the one you
 
 Yes, when the route still names jianmu; any other route is left alone.
 
-More agents on the same models: [fx on any model](https://usejianmu.ai/docs/fx), [Aside on any model](https://usejianmu.ai/docs/aside) and [Ante on any model](https://usejianmu.ai/docs/ante). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+More agents on the same models: [fx on any model](https://usejianmu.ai/docs/fx), [Aside on any model](https://usejianmu.ai/docs/aside) and [Ante on any model](https://usejianmu.ai/docs/ante). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [Discord](https://discord.gg/vGSnD3ZKQF).
 
 ---
 
@@ -7847,7 +7847,7 @@ Cherry Studio shows models you added to the provider. Fetch the jianmu provider�
 
 jianmu lists it once Cherry Studio has run on this computer. Open Cherry Studio once, then look again.
 
-Another desktop app on the same models: [AionUi on any model](https://usejianmu.ai/docs/aionui). Using a coding agent too? See [Subscriptions in any agent](https://usejianmu.ai/docs/subscriptions) and [Get started](https://usejianmu.ai/docs/start). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting), or ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues).
+Another desktop app on the same models: [AionUi on any model](https://usejianmu.ai/docs/aionui). Using a coding agent too? See [Subscriptions in any agent](https://usejianmu.ai/docs/subscriptions) and [Get started](https://usejianmu.ai/docs/start). Something fails? See [Fixing common errors](https://usejianmu.ai/docs/troubleshooting).
 
 ---
 
@@ -8365,7 +8365,7 @@ curl -s http://127.0.0.1:3425/v1/jianmu/concurrency
 
 > **Away from home**, reach the shared jianmu over a VPN such as Tailscale or WireGuard, with its address there. Don’t open its port to the internet.
 
-Questions or a setup worth sharing? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues). The [reference](https://github.com/DamonZS/Jianmu/blob/main/docs/reference.md) has the details.
+Questions or a setup worth sharing? Open an issue on GitHub. The [reference](https://github.com/DamonZS/Jianmu/blob/main/docs/reference.md) has the details.
 
 ---
 
@@ -8377,7 +8377,7 @@ Run jianmu on a server or a NAS that has no desktop: its gateway serves your mod
 
 | **Image** | `ghcr.io/DamonZS/Jianmu`, for `linux/amd64` and `linux/arm64` |
 | --- | --- |
-| **Tags** | `latest` (the newest release), `daily` (the newest release as of 20:00 UTC, moved once a day), `stable` (the desktop app's Stable channel: a release a week, out three days first, or an urgent one at once), `0.1.1150` (one release), `0.1`, `edge` (every change on `main`) |
+| **Tags** | `latest` (the main branch build), `daily` (the app's Daily channel: the newest complete release out by 20:00 UTC whose own release tests passed, or an urgent release at once), `v0.1.1150` (one release) |
 | **Ports** | `3425` the gateway agents call; `3430` the browser UI, when the container runs `jianmu web`; it answers the gateway’s `/v1` routes too, so a reverse proxy needs only this port |
 | **Volume** | `/config`: providers, keys, sign-ins, plugins and usage |
 | **User** | nonroot (uid 65532) |
@@ -8520,7 +8520,7 @@ Then: `sudo chown -R 65532:65532 ./config`, `docker compose up -d`, open `http:/
 - **Updates..** Pull the new image and recreate the container on the same volume: `docker pull ghcr.io/DamonZS/Jianmu:latest`, then `docker rm -f jianmu` and the same `docker run`, or `docker compose pull && docker compose up -d`. jianmu releases several times a day; for one update a day with Renovate or Watchtower, follow `daily` (with Renovate, pin its digest), or `stable` for one a week.
 - **Build it yourself..** `docker build -t jianmu .` in a checkout of [the repository](https://github.com/DamonZS/Jianmu) makes the same image.
 
-Questions or a setup worth sharing? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues). The [reference](https://github.com/DamonZS/Jianmu/blob/main/docs/reference.md#docker) has the details.
+Questions or a setup worth sharing? Open an issue on GitHub. The [reference](https://github.com/DamonZS/Jianmu/blob/main/docs/reference.md#docker) has the details.
 
 ---
 
@@ -9710,7 +9710,7 @@ Everything in the requests it makes: the conversation, the tools and their resul
 
 A `jianmu` command in a terminal loads the folder as it is now. In the app, turn the plugin off and on in Plugins.
 
-Questions, or a plugin to share? Ask on [GitHub Issues](https://github.com/DamonZS/Jianmu/issues), or open an issue in [magpie-community/plugins](https://github.com/magpie-community/plugins).
+Questions, or a plugin to share? Ask on or open an issue in [magpie-community/plugins](https://github.com/magpie-community/plugins).
 
 ---
 

@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -950,6 +951,11 @@ func addLogin(l savedLogin) (using bool, err error) {
 	// a second account is in use beside the first straight away, as a
 	// second key is: it takes over when the first runs out
 	l.On = !using
+	if previous := slices.IndexFunc(ls, func(saved savedLogin) bool { return sameLogin(saved, l) }); previous >= 0 && ls[previous].OffUntil != "" {
+		l.On = !using && ls[previous].On
+		l.Paused = ls[previous].Paused
+		l.OffUntil = ls[previous].OffUntil
+	}
 	// the credential is stored first: a keychain write that fails (the
 	// login keychain out of reach over ssh, #4563) leaves logins.json as
 	// it was, the account not kept, so signing in again or importing the

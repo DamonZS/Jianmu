@@ -58,6 +58,16 @@ const groupUsage = `usage:
                                           reasoning or when the cheap ones fail), steady (the strongest model of
                                           each of up to three providers, each behind the other). A name or id in
                                           use is numbered, never replaced
+  jianmu group share <id> [--title <t>] [--about <text>] [--by <name>] [--unlisted]
+                                          share a group at a usejianmu.ai/g/… link: listed on usejianmu.ai/groups,
+                                          or --unlisted, opened only by its link. Its models, routing and rules
+                                          go; no key, account or folder, and a provider you added yourself is
+                                          named custom. Again, it updates the link; --stop takes it down;
+                                          --text prints it as text to paste instead, sending nothing
+  jianmu group import <link|text|-> [--over <id>]
+                                          add a group shared at a usejianmu.ai/g/… link (or as text): each model
+                                          you don't have goes to the same model from a provider you have, or is
+                                          left out; --over <id> replaces that group (the author's newer version)
   jianmu group rm <id>…                   remove groups (one jianmu found is hidden instead)
   jianmu group restore <id>               bring back a group jianmu found that you removed
   jianmu group auto [on|off]              whether jianmu finds groups on its own (on by default); off, none is
@@ -140,6 +150,7 @@ const groupUsage = `usage:
        jianmu group set deepseek-anywhere routing=cheap  # the provider it costs least on now first (DeepSeek's off-peak hours)
        jianmu group set free-pool routing=drain          # one account until it is used up, then the next, never back
        jianmu group set checkins routing=expiring        # free quota first, the soonest to expire first; paid only when none is left
+       jianmu group set checkins routing=free-cheap     # free quota by expiry, then the cheapest paid model
        jianmu group pick opus-anywhere copilot/claude-opus-5.5
        jianmu claude group/opus-anywhere`
 
@@ -160,6 +171,7 @@ var routingNames = []struct {
 	{provider.Cheapest, "cheap", []string{"cheapest", "cheapest-first", "price", "cost"}},
 	{provider.Drain, "drain", []string{"until-used-up", "use-up", "sticky"}},
 	{provider.FreeExpiring, "expiring", []string{"free-expiring", "free-expiry", "free-soonest", "soonest-free"}},
+	{provider.FreeCheapest, "free-cheap", []string{"free-cheapest", "free-then-cheapest", "free-then-cheap"}},
 	{provider.Manual, "manual", []string{"pick", "picked", "pinned"}},
 }
 
@@ -548,7 +560,7 @@ func applyGroupPairs(g *provider.Group, pairs []string, resolve func(string) (st
 				err = fmt.Errorf("effort=auto (the classifier picks each turn's) or effort=agent (the agent's), not %q", v)
 			}
 		case "classifier", "classify":
-			g.Classifier = strings.TrimPrefix(strings.TrimSpace(v), "jianmu/")
+			g.SetClassifiers(strings.Split(v, ","))
 		case "intent-sure", "intentsure":
 			// how sure the classifier must be of an intent for it to count
 			// (#5101): 0 takes its likeliest however unsure, "none of
@@ -778,6 +790,10 @@ func groupCmd(args []string) error {
 		return showGroup(g)
 	case "template", "templates", "tpl":
 		return templateCmd(rest)
+	case "share", "publish":
+		return groupShareCmd(rest)
+	case "import":
+		return groupImportCmd(rest)
 	case "rule", "rules":
 		return ruleCmd(rest)
 	case "show":
@@ -1302,7 +1318,7 @@ func showGroup(g provider.Group) error {
 		if !slices.ContainsFunc(g.Rules, func(r provider.Rule) bool { return r.Intent != "" }) {
 			what = "  rates how hard each turn is"
 		}
-		kv("classifier", g.Classifier+muted.Render(what))
+		kv("classifier", strings.Join(g.Classifiers(), ", ")+muted.Render(what))
 	}
 	if g.IntentSure != nil {
 		kv("intent-sure", fmt.Sprintf("%g", *g.IntentSure)+muted.Render("  how sure the classifier must be of an intent for it to count; 0 takes its likeliest"))

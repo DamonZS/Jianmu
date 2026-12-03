@@ -20,6 +20,10 @@ const libraryProjectUsage = `jianmu library project [--json]      the projects (
   jianmu library project skill rm <dir> <skill…>   take skills out of it
   jianmu library project skill agents <dir> <skill> <a,b…|none>   the agents it has the skill for
   jianmu library project copy <dir> on|off copies of its skills in place of links to the library's
+  jianmu library project instructions <dir> [--json]   its instructions, agents and files
+  jianmu library project instructions <dir> text <text…>|--file <f>|-   set its instructions ("" clears them)
+  jianmu library project instructions <dir> agents <a,b…|none>   choose which agents read them
+  jianmu library project plugin <dir> <name> <a,b…|none>   give a whole Claude plugin to project agents, or take it out
                                      <dir> may be relative, or "." for the folder you're in. A skill that couldn't be
                                      placed (a folder there that isn't jianmu's is left as it is) is named, and the
                                      command exits with status 1.
@@ -121,6 +125,30 @@ func libraryProjectCmd(args []string) error {
 			return usage()
 		}
 		return projectSkillCmd(rest[0], rest[1:], usage)
+	case "instructions", "instr":
+		return projectInstrCmd(rest, usage)
+	case "plugin":
+		if len(rest) != 3 {
+			return usage()
+		}
+		dir, err := projectDir(rest[0])
+		if err != nil {
+			return err
+		}
+		agents, err := projectAgents(rest[2])
+		if err != nil {
+			return err
+		}
+		result, err := library.ProjectPlugin(dir, rest[1], agents)
+		if err != nil {
+			return err
+		}
+		for _, problem := range result.Problems {
+			if strings.HasPrefix(problem.What, "project:") {
+				return fmt.Errorf("%s: %s", problem.Agent, problem.Error)
+			}
+		}
+		return listProjects(dir, true)
 	}
 	return fmt.Errorf("no library project command %q\n  %s", args[0], libraryProjectUsage)
 }

@@ -1,9 +1,10 @@
-# Library: instructions, MCP servers, skills, hooks, subagents, RTK and billion-context
+# Library: instructions, MCP servers, skills, hooks, subagents, slash commands, rules, RTK and billion-context
 
 The library keeps what every agent should know in one place: the
 instructions each agent reads before a conversation, the MCP servers it can
 call, the skills it can load, the hooks it runs at points of its turn, and
-the subagents it can hand a task to.
+the subagents it can hand a task to, the slash commands typed into it,
+and the rules it reads from its folder of rules.
 jianmu writes these into each agent's own
 files in that agent's format, and takes back only what it wrote. Everything
 else in those files stays as it was. Package `internal/library` also gives
@@ -12,7 +13,87 @@ and billion-context's plugin, which folds a long session's older turns into
 summaries the model can open again, and lists, switches and copies each
 Pi's extensions and packages.
 
+Artifacts publishing is offered once to command-capable agents through the Library; see [Artifacts](artifacts.md) for storage, tools, Claude permission ownership and explicit sharing.
+
 ## Responsibilities and sources of truth
+
+A project can take a whole Claude plugin already installed in the Library
+for selected agents (`ProjectPlugin`, `project_plugins.go`). `Project.Plugins`
+keeps those choices under the existing plugin name. Each sync temporarily
+adds its bundle-owned skills, MCP servers and subagents to the project's own
+sets, then restores those sets; project instructions, Commands and Rules are
+independent. Subagents use the agent's project folder and format, recorded
+by file hash (`project_subagents.go`). Hooks go entry by entry into Claude's
+`.claude/settings.local.json` or Codex's `.codex/hooks.json`; removing entries
+moves Codex's existing trust records with the remaining groups. Codex still
+requires a trusted project and hook review in `/hooks`.
+
+Turning a plugin off withdraws its project parts until it is enabled again.
+Removing it from a project, or from the Library, withdraws only entries and
+files still owned by Jianmu; user edits and independently selected components
+stay. Project router servers and other worktrees follow the same choices.
+The Plugins tab offers project agent chips through
+`POST /api/library/projects/plugin` (`dir`, `name`, `agents`; empty agents
+withdraws it). The CLI uses `jianmu library project plugin <dir> <name>
+<a,b|none>`. Coverage: `TestProjectPlugin*`, `TestProjectSubagents*`,
+`TestLibraryProjectPluginAPI`, `TestLibraryProjectPluginCLI` and
+`project-plugins.test.cjs`.
+
+### Claude plugins marketplace
+
+`MarketClaudePlugins` in [`market_claude.go`](../../internal/library/market_claude.go)
+reads Claude Code's official `anthropics/claude-plugins-official` marketplace.
+`GET /api/library/market/claude?q=...` lists its installable plugins under
+Discover in the Claude plugins tab, including when the Library is empty.
+Search matches marketplace metadata and filters the installed Library rows.
+Install uses the existing `plugins/install` route with the marketplace
+repository, plugin slug and selected agents. Native Codex marketplace
+management and existing Claude plugin import, switching, update and removal
+keep their existing routes and ownership.
+
+The marketplace is cached in memory for six hours and saved as
+`claude-plugins.json` in the market cache. Failed fetches fall back to that
+file, then the bundled snapshot, and retry after five minutes. The China
+mirror switch asks jsDelivr's copy before GitHub; Jianmu's existing community
+repository mirror remains unchanged. Command sources, npm sources, paths
+outside the marketplace and Claude-specific language servers are omitted
+because Library installation cannot carry them.
+
+Provenance: ported from upstream commit
+`243c9e19827fd4d94327c17ca090f0dd67a5797f` (2026-11-21).
+[`market_claude.json`](../../internal/library/market_claude.json) is the
+upstream generated snapshot, preserved byte for byte: Git blob
+`49691e49b29e646f7c17dcf179d5acc7ac3f001e`, 317 entries, 304 installable.
+Its source is
+`anthropics/claude-plugins-official/main/.claude-plugin/marketplace.json`.
+Do not hand-edit this generated file; replace it from the source and record
+the new provenance. It is also the parser tests' real-input fixture.
+
+Verification: `TestClaudeMarket*`, `TestChina*`, existing plugin tests and
+CLI route parity; `library-claude-market.test.cjs` covers five languages,
+desktop and phone widths, installation, installed state and search in both
+browser engines. Existing `library-plugins.test.cjs`,
+`library-pi-market.test.cjs` and `library-new-skill.test.cjs` cover adjacent
+flows.
+
+Slash commands (`commands.go`) are kept once with a description and prompt,
+then written into Claude Code, OpenCode, Pi, Gemini CLI, Qwen Code and Droid's
+own command folders. `$ARGUMENTS` takes every argument; `$1`, `$2`, etc. take
+individual words. Claude's positions are translated to its zero-based form.
+Agents without positional arguments reject commands using them. Codex and
+WSL targets are shown as unsupported, with the reason.
+
+Rules (`rules.go`) are written into Claude Code's rules, Cline's rules and
+Kiro CLI's steering folders. Claude and Kiro support file globs; Cline is
+not given a scoped rule it would otherwise apply everywhere. Kiro refuses
+the reserved name `agents` to protect its instructions file.
+
+Both use `syncOwnFiles` and per-file hashes in `Applied.Commands` and
+`Applied.Rules`: user files and edits are preserved. Backups and WebDAV carry
+both collections; a missing collection in an older bundle keeps the local
+one. Desktop save, agent selection and removal use `commands/*` and `rules/*`
+under `/api/library/`. Coverage: `TestCommands*`, `TestRules*`, `TestRuleCheck`,
+`library-commands.test.cjs` and `library-rules.test.cjs`.
 
 | Part | Responsibility | Source |
 | --- | --- | --- |
@@ -67,9 +148,22 @@ See [`codex_plugins.go`](../../internal/library/codex_plugins.go),
 
 ## Runtime path
 
+`jianmu library native` and the Skills, MCP and Hooks tabs show what
+Codex plugins and Pi packages declare on disk. Jianmu reads these resources
+without copying them or registering them for another agent. The agent's own
+loader decides what a running session loads.
+
+Library projects can have their own instructions and agent selection.
+`ProjectInstructions` saves that selection, and `syncProjectInstr` writes
+the managed block to each agent's project-level instruction file, including
+linked Git worktrees. Existing text stays in place. Files created by Jianmu
+are added to the repository's local excludes. When instructions are cleared,
+the managed block is removed and a Jianmu-created file with no remaining
+user content is deleted. Links outside the project are reported and left alone.
+
 1. **Edit.** The Library page or `jianmu library` calls an exported function such as `SaveServer`, `ServerAgents`, `InstallSkills`, `SkillAgents` or `SetSkillHow`. The skills and servers pages each have Select, Turn all on, Turn all off and Remove all; the heading shows Select (and a busy Checking…, Grouping… or Updating…) and keeps the rest under its ⋯, the app's row menu (`barMore` in plugins/library/client.js). Select's bar calls `SomeSkillsAgents` or `SomeServersAgents` (`/api/library/{skills,servers}/agents-some`), Turn all on or off calls `EverySkillAgents` or `EveryServerAgents` for the agents shown, and Remove all calls `RemoveSkills` or `RemoveServers`. The hooks page has Select and Remove all too (`SomeHooksAgents`, `RemoveHooks`). Each of these is one change that takes every item out as a single removal would (#1027). Select's bar also has Remove… (#1852), which asks first, naming the count, and sends only the picked names to `RemoveSkills`, `RemoveServers` or `RemoveHooks`; ticking a group's or part's header picks all of it. A name that wasn't removed stays picked, with its error in its row's place (`pickErrs`), and the status names it; when every name fails the endpoint answers 400 and the sheet stays open. A row's agent chips start with All (`allChip` in `plugins/library/client.js`), which gives the item to every agent shown that can take it, or takes it from them all; the pickers that choose the agents before an item is added (installing skills from a repository or the market, adding, bringing in or installing a server) have the same All: most start with every agent lit, and one agent alone took a click on each of the others (#1531).
 2. **Change.** `change` edits `library.json` under the lock and calls `sync`.
-3. **Write.** For each target, `syncInstructions`, `syncMCP`, `syncHooks` and `syncSubagents` write jianmu's part in the agent's format and record it in `Applied`. Skills are linked or copied into the agent's skills folder. A copy edited since it was made is taken into the library first.
+3. **Write.** For each target, `syncInstructions`, `syncMCP`, `syncHooks`, `syncSubagents` and `syncCommands` write jianmu's part in the agent's format and record it in `Applied`. Skills are linked or copied into the agent's skills folder. A copy edited since it was made is taken into the library first.
 4. **Result.** The `Result` lists the agents changed, a `Problem` for each thing that couldn't be given, and the backup folder. Each change's folder is its own (`freshBackup`): named by the millisecond, with `-2`, `-3`… after it when another change took that millisecond, so a change's copy is never another's (`TestBackupsInOneMillisecond`).
 
 ## Constraints and failure behavior
@@ -125,6 +219,7 @@ See [`codex_plugins.go`](../../internal/library/codex_plugins.go),
 - CC Switch's own skills folder is only ever read.
 - Reading the page never waits on reading skills through (#541). `Read` compares an agent's own skill with the same name in another agent (`sameTree`) and hashes each library skill given as a copy (`hashFiles`, for `behind`). Both are kept against a stamp of the folders (each file's and link's path, type, size and mtime, `stamper` in [`treememo.go`](../../internal/library/treememo.go)), taken by the same walk that compares or hashes them, before a file is opened; a later read walks the folder without opening a file, and while the stamps match reuses the answer. Only an answer from a whole read of folders untouched for `settleFor` (3s) is kept: a folder that couldn't be walked or read, or was written a moment ago, is read again next time, never taken as unchanged. A rewrite that keeps a file's size and mtime isn't seen. `Glance` (`GET /api/library?glance=1`) is the page without those two, marked `partial`; the page draws it first, then the whole read, which runs `behind` and `foundSkills` after the library's lock is let go, so a change doesn't wait on them either.
 - A read of the page (`Read`, `Glance`) follows the links on the way to a few hundred paths, most of them many times over: each agent's skills folder for each skill, CC Switch's and the shared folder for each source. While the read holds the lock, `resolve` looks at each entry on the way once (`lookPart` in [`linkmemo.go`](../../internal/library/linkmemo.go)): one `Lstat`, and a `Readlink` for a link. Nothing is kept past the read, so a link made or moved on disk between two visits shows on the second. An entry that couldn't be looked at for another reason than its not being there is unknown and looked at again. One read had taken ~10,000 looks; on oxyuan's Windows machine that was ~1.3s a visit (#1771).
+- A slash command file is recorded as a subagent's is (`Applied.Commands`, through the shared `syncOwnFiles`): jianmu writes over or takes away only a file still exactly as it wrote it, an edited one is the user's from then on, a file of the user's own by the name is never written over (the agent gets a problem), one whose bytes are what jianmu would write is taken as jianmu's, and one of jianmu's the user deleted is written again. A carried library carries the commands (`Bundle.Commands`: name, description, prompt, agents ticked), never `Applied.Commands`; nil keeps this computer's, and an empty list hashes as before the field (`TestCommandsLeaveTheUsersFiles`, `TestCommandsCarried`).
 - Skills installed together (`InstallSkills`, `InstallMarketSkill`, `AddNewSkills`, through `installFrom` and `installChange`) install each on its own. One the library lists from the same source, or a folder in the library's own skills folder holding exactly that skill's files (left by an install that stopped before the library was saved), is had already and goes in `Result.Had`. Its files are never written, so the user's edits stay. Another skill by that name, listed or only in the folder, is left as it is. One from GitHub or another git repository then goes in beside it under a name of its own (mora1n on Discord: anthropics/skills' and openai/skills' `skill-creator` are two skills): the name with its source's owner added (`skill-creator-openai`), then owner and repository, the repository, then a number, at most 64 bytes (`freeSkillName` in [`skill_beside.go`](../../internal/library/skill_beside.go)). The library's copy of its `SKILL.md` gives that name too (`nameSkill`, only the front matter's top-level `name:` line), so an agent never sees two skills by one name; `Skill.Called` keeps the name its `SKILL.md` gave. Its hash is of the renamed copy, and a check or update compares what it fetches named the same way (`fetchedHash`), so it reads as unchanged and an update keeps the name. Being had is decided by source, not name (`hadSkill`): the same source under any name here, or a skill with no source (taken in from an agent's folder) by that name holding the very same files. A probe's candidate says which (`Candidate.Have`, `Candidate.As`), the page and the TUI show "in the library as …" or "adds as …", the market's had check matches by name only a skill with no repository (`haveSkill`), and the new-skills check no longer drops a skill because its name is taken. A skill already in the library keeps its name, folder and links; nothing is renamed after the fact. A folder of the user's own is linked as it is, so its `SKILL.md` can't be named apart: one by a taken name, or a folder that can't be read, goes in `Result.Skipped` with why (`TestSameNameFromAnotherSourceGoesInBeside`, `TestSameFilesByNameAreHad`, `TestInstallSetPutsAnotherByTheSameNameBeside`, `TestAddFromLibraryFolderKeepsIt`). The rest are installed and named in `Result.Installed`. Only when nothing was installed or had does the change fail, with the first reason.
 - A skill the library has from a folder of the user's, or took in from an agent's folder, has nothing to update from, though it often came from GitHub (biubiu8802 on X: downloaded from there, then added from its folder). Installing that skill from GitHub links the two when it is that skill: traced to that repository, or traced nowhere with the same description in its SKILL.md (`followsHere`, `linkSkill` in [`skill_link.go`](../../internal/library/skill_link.go)): the library's skill keeps its name, agents and links, takes GitHub's files and GitHub as its `Source` (`skillUpdate.apply` with `adopt`, as an update of a CC Switch skill does), and a check and an update cover it from then on. The library's link to a folder elsewhere is all that goes; that folder stays as it is. A copy of the library's own whose files aren't GitHub's goes to the backups (`keepReplaced`), as `UpdateSkill` with replace keeps an edited one. One whose files are GitHub's to the file only takes the source, and so does one had by the very same files (`hadSkill`). The install names it in `Result.Linked`, and in `Result.LinkedKept` when its files were kept; a probe's candidate says so first (`Candidate.Links`), and the page tags the row "links to GitHub" and says both after the install (`skill-install-link.test.cjs`), the TUI likewise. A skill traced to another repository (`tracer.repoOf`: `From`, CC Switch's record, the skills CLI's lock, a git checkout) and an untraced one that describes something else are other skills by that name, and the GitHub one goes in beside them as above (`TestInstallSetPutsAnotherByTheSameNameBeside`); a skill from GitHub or git is never taken over (`TestFolderSkillFollowsGitHub`, `TestOwnSkillFollowsGitHubKeepsItsFiles`, `TestSkillFromElsewhereIsNotLinked`). The market's had check is unchanged: it still counts such a skill as had by its name.
 

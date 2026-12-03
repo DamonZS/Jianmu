@@ -17,8 +17,10 @@ function strings() {
     const file = path.join(dir, id, "i18n.js");
     if (!fs.existsSync(file)) continue;
     const src = fs.readFileSync(file, "utf8");
-    let dict;
-    new Function("jianmu", src)({ strings: (d) => { dict = d; } });
+    const dict = {};
+    new Function("jianmu", src)({ strings: (d) => {
+      for (const [lang, words] of Object.entries(d)) Object.assign(dict[lang] ||= {}, words);
+    } });
     files.push({ file: path.relative(assets, file), src, dict });
     for (const [lang, words] of Object.entries(dict)) {
       const to = (I18N[lang] ||= {});

@@ -57,7 +57,7 @@ func TestSharedGroupRoundTrip(t *testing.T) {
 	if strings.Contains(text, secret) || strings.Contains(text, "127.0.0.1") || strings.Contains(text, "acme-secret") || strings.Contains(text, "big-secret") {
 		t.Fatalf("the shared text carries a provider's key or address, or the sharer's folder: %s", text)
 	}
-	if !strings.Contains(text, `"jianmu":"routing-group"`) || !strings.Contains(text, `"version":1`) {
+	if !strings.Contains(text, `"magpie":"routing-group"`) || !strings.Contains(text, `"version":1`) {
 		t.Fatalf("the shared text doesn't say what it is: %s", text)
 	}
 

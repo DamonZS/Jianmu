@@ -27,6 +27,7 @@ function server(lang, posts, state) {
     if (url.pathname === "/api/state") return route.fulfill({ json: { agents: [], profiles: [], settings: { lang, theme: state.theme || "light" } } });
     if (url.pathname === "/api/plugins") return route.fulfill({ json: { plugins: [] } });
     if (url.pathname === "/api/library") return route.fulfill({ json: lib(state.skills) });
+    if (url.pathname === "/api/library/native") return route.fulfill({ json: [] });
     if (url.pathname === "/api/library/codex-plugins") {
       if (req.method() === "POST") {
         state.pluginPosts.push(req.postDataJSON());

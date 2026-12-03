@@ -42,8 +42,8 @@ function server(lang) {
 
 const names = {
   en: ["Every agent", "One agent", "jianmu"],
-  zh: ["所有智能体", "特定智能体", "jianmu"],
-  "zh-TW": ["所有智慧體", "特定智慧體", "jianmu"],
+  zh: ["所有智能体", "特定智能体", "建木"],
+  "zh-TW": ["所有智慧體", "特定智慧體", "建木"],
   ja: ["すべてのエージェント", "特定のエージェント", "jianmu"],
   de: ["Jeder Agent", "Ein Agent", "jianmu"],
 };
@@ -79,14 +79,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       t.after(() => context.close());
       await page.waitForFunction(() => document.querySelector("#side .nav-sub .nav-sl"));
       const rows = await order(page);
-      assert.equal(rows.length, 14, rows.join(","));
+      assert.equal(rows.length, 17, rows.join(","));
       assert.deepEqual(rows.filter((x) => x[0] === "#"), ["#" + a, "#" + b, "#" + c]);
       // the order inside each: the shared seven, then Claude's and Pi's, then jianmu's
       assert.equal(rows[0], "#" + a);
-      assert.equal(rows[8], "#" + b);
-      assert.equal(rows[11], "#" + c);
+      assert.equal(rows[10], "#" + b);
+      assert.equal(rows[14], "#" + c);
       // a name is no tab: picking by keyboard skips it, the rows are still the tabs
-      assert.equal(await page.locator("#side .nav-sub .nav-s").count(), 11);
+      assert.equal(await page.locator("#side .nav-sub .nav-s").count(), 14);
       // the page's own strip is as it was: no names in it
       assert.equal(await page.locator("#view-library .lib-tabs .nav-sl").count(), 0);
       // the name is quiet: the muted ink, no left border, no ground
@@ -104,12 +104,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       t.after(() => context.close());
       await page.waitForFunction(() => document.querySelector("#side .nav-sub .nav-sl"));
       // Claude plugins and Pi packages hidden: "One agent" has nothing to list
-      await page.evaluate(() => { for (const b of document.querySelectorAll("#view-library .lib-tabs button")) if (["plugins", "pi"].includes(b.dataset.seg)) b.hidden = true; navSubs(); });
-      await page.waitForFunction(() => !document.querySelector("#side .nav-sub .nav-s[data-of]") || document.querySelectorAll("#side .nav-sub .nav-s").length === 9);
+      await page.evaluate(() => { for (const b of document.querySelectorAll("#view-library .lib-tabs button")) if (["plugins", "codex-plugins", "pi"].includes(b.dataset.seg)) b.hidden = true; navSubs(); });
+      await page.waitForFunction(() => !document.querySelector("#side .nav-sub .nav-s[data-of]") || document.querySelectorAll("#side .nav-sub .nav-s").length === 11);
       assert.deepEqual(await heads(page), ["Every agent", "jianmu"]);
       // one section left: no names at all
       await page.evaluate(() => { for (const b of document.querySelectorAll("#view-library .lib-tabs button")) if (["rtk", "bili"].includes(b.dataset.seg)) b.hidden = true; navSubs(); });
-      await page.waitForFunction(() => document.querySelectorAll("#side .nav-sub .nav-s").length === 7);
+      await page.waitForFunction(() => document.querySelectorAll("#side .nav-sub .nav-s").length === 9);
       assert.deepEqual(await heads(page), []);
     });
 
