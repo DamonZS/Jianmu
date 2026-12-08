@@ -7836,12 +7836,17 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	return res.StatusCode, sniff.failed, true
 }
 
+// cutMidReplyWords marks a cutMidReply error in a failure's message, so
+// failure (routing.go) can tell a TCP body-read drop from a vendor error
+// and avoid resting the account for it.
+const cutMidReplyWords = "connection lost mid-reply"
+
 // cutMidReply is what a stream whose read failed mid-reply is ended with:
 // the connection lost, said in so many words. Go's own "unexpected EOF"
 // (every stream on an HTTP/2 connection that dropped ends so) was taken by
 // dsh's pi-ai for an error it doesn't retry, and the turn failed (#470).
 func cutMidReply(name string, err error) string {
-	return name + ": connection lost mid-reply (" + err.Error() + ")"
+	return name + ": " + cutMidReplyWords + " (" + err.Error() + ")"
 }
 
 // noteSaidStatus carries the status a relayed stream's error frame named

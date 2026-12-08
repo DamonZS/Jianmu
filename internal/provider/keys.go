@@ -192,10 +192,22 @@ var keysListed atomic.Int64
 // to say they are listed once and not once a key (@NetRozee on X).
 func KeysListed() int64 { return keysListed.Load() }
 
+// anthropicKeyProto infers a key's protocol from its prefix when none was
+// given: sk-ant-* keys are for Anthropic's Messages API, so they should
+// only be sent on the Anthropic endpoint, not on OpenAI's Responses or
+// Chat endpoints that the same relay may also serve.
+func anthropicKeyProto(key string, proto Protocol) Protocol {
+	if proto == "" && strings.HasPrefix(key, "sk-ant-") {
+		return Anthropic
+	}
+	return proto
+}
+
 // AddKey saves one more key for a provider, on: it takes requests after
 // the ones before it. It becomes the first when the provider has none.
 func AddKey(id, name, key string, proto Protocol) error {
 	name, key = strings.TrimSpace(name), strings.TrimSpace(key)
+	proto = anthropicKeyProto(key, proto)
 	if err := keyProtocolOK(proto); err != nil {
 		return err
 	}
@@ -275,6 +287,7 @@ func AddKeys(id string, keys []string, proto Protocol) (added, had int, err erro
 	if err := keyProtocolOK(proto); err != nil {
 		return 0, 0, err
 	}
+	// protocol inferred per-key below (anthropicKeyProto)
 	p, err := Find(id)
 	if err != nil {
 		return 0, 0, err
@@ -297,10 +310,11 @@ func AddKeys(id string, keys []string, proto Protocol) (added, had int, err erro
 		}
 		seen[keyID(key)] = true
 		added++
+		kp := anthropicKeyProto(key, proto)
 		if p.Key == "" {
-			p.Key, p.KeyName, p.KeyProtocol = key, "", proto
+			p.Key, p.KeyName, p.KeyProtocol = key, "", kp
 		} else {
-			p.Keys = append(p.Keys, KeyAccount{Key: key, Protocol: proto})
+			p.Keys = append(p.Keys, KeyAccount{Key: key, Protocol: kp})
 		}
 	}
 	if added == 0 {

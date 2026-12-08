@@ -576,6 +576,14 @@ func failure(status int, body []byte) string {
 		// shown as "502 · 失败" (dealyang_ on X)
 		return failProxy
 	}
+	if bytes.Contains(body, []byte(cutMidReplyWords)) {
+		// the TCP connection was lost while reading the reply body: the
+		// vendor began answering, so the stream went out as 200. The
+		// failure is not the account's — resting it added 60+ seconds
+		// to every retry (the rest's cooldown), ballooning the TTFT
+		// seen by clients while the upstream's own TTFT was fast.
+		return failProxy
+	}
 	if _, ok := provider.Verification(body); ok && (status == 401 || status == 403) {
 		return failVerify
 	}
