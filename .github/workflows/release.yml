@@ -242,15 +242,16 @@ jobs:
 
   publish:
     needs: [test, trigger-release, build, macos]
-    # run even when macos jobs were skipped (e.g. runner unavailable): a
-    # release without DMGs is better than no release at all, and clients
-    # on Linux and Windows still get the fix
+    # run even when macos jobs were skipped or failed (e.g. runner
+    # unavailable): a release without all DMGs is better than no release,
+    # and clients on Linux and Windows still get the fix. Any macOS DMG
+    # artifacts that did succeed are still included.
     if: >-
       always() &&
       needs.test.result == 'success' &&
       needs.trigger-release.result == 'success' &&
       needs.build.result == 'success' &&
-      (needs.macos.result == 'success' || needs.macos.result == 'skipped')
+      (needs.macos.result == 'success' || needs.macos.result == 'skipped' || needs.macos.result == 'failure')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -274,5 +275,5 @@ jobs:
           name: ${{ needs.trigger-release.outputs.version }}
           body_path: notes.md
           files: dist/*
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
           prerelease: ${{ contains(needs.trigger-release.outputs.version, '-') }}
