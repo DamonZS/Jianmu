@@ -164,7 +164,7 @@ func TestProviderWindowNoLargerThanTheModels(t *testing.T) {
 		Models: []string{"cat-jam-free", "deepseek-v4.1-flash", "unheard-of"}, Contexts: map[string]int{"*": 512000}}); err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string]int{"opencode-go/cat-jam-free": 262144, "opencode-go/deepseek-v4.1-flash": 512000, "opencode-go/unheard-of": 512000} {
+	for id, want := range map[string]int{"opencode-go/cat-jam-free": 512000, "opencode-go/deepseek-v4.1-flash": 512000, "opencode-go/unheard-of": 512000} {
 		if got := of(id); got != want {
 			t.Errorf("%s: told %d, want %d", id, got, want)
 		}
@@ -246,10 +246,11 @@ func TestProviderWindowSetOverAnotherVendorsGuess(t *testing.T) {
 			t.Errorf("%v: my-own-model-x told %d, want %d", c.cx, got, c.x)
 		}
 	}
-	// a window the provider's own list gives is its word, and "*" stays
-	// within it, as for OpenCode Go's catalog (#2112)
+	// A window the provider's own list gives no longer caps "*": when the
+	// user explicitly sets "*" to 1M they know that relay supports it,
+	// even if its model list says the standard 200K.
 	p := Provider{ID: "relay", Contexts: map[string]int{"*": 1000000}}
-	if got := p.WindowOf(catalog.Model{ID: "claude-sonnet-4-5", Context: 200000}); got != 200000 {
-		t.Errorf("listed by the vendor: %d", got)
+	if got := p.WindowOf(catalog.Model{ID: "claude-sonnet-4-5", Context: 200000}); got != 1000000 {
+		t.Errorf("user set *=1M: %d", got)
 	}
 }

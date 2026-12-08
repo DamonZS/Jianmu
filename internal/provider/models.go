@@ -3784,7 +3784,12 @@ func (p Provider) windowIn(m catalog.Model, s settings.Settings) int {
 		return s.CappedOwn(n)
 	}
 	if n := p.Contexts["*"]; n > 0 {
-		if most := max(catalog.Window(m.Context), m.MaxContext); most > 0 && most < n {
+		// Only cap "*" at the model's hard upper limit (Codex's
+		// max_context_window). The vendor's listed default context
+		// (m.Context) is not an upper limit for custom relays: a relay
+		// that lists claude-opus-5-5 at its standard 480K still supports
+		// 1M when the user explicitly sets "*" to 1M for that relay.
+		if most := m.MaxContext; most > 0 && most < n {
 			return s.CappedOwn(most)
 		}
 		return s.CappedOwn(n)
