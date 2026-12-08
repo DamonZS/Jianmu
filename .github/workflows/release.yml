@@ -242,6 +242,15 @@ jobs:
 
   publish:
     needs: [test, trigger-release, build, macos]
+    # run even when macos jobs were skipped (e.g. runner unavailable): a
+    # release without DMGs is better than no release at all, and clients
+    # on Linux and Windows still get the fix
+    if: >-
+      always() &&
+      needs.test.result == 'success' &&
+      needs.trigger-release.result == 'success' &&
+      needs.build.result == 'success' &&
+      (needs.macos.result == 'success' || needs.macos.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
