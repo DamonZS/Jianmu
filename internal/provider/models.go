@@ -3784,14 +3784,7 @@ func (p Provider) windowIn(m catalog.Model, s settings.Settings) int {
 		return s.CappedOwn(n)
 	}
 	if n := p.Contexts["*"]; n > 0 {
-		// m.MaxContext is the model's hard upper limit (Codex's
-		// max_context_window): a user asking for more than the model
-		// can ever take should be capped. m.Context is only the
-		// vendor's listed default window, not an upper limit: a relay
-		// may serve 1M on a model whose vendor-listed default is 480K,
-		// and the user knows this when they typed 1M. Never cap the
-		// user's "*" at m.Context alone.
-		if most := m.MaxContext; most > 0 && most < n {
+		if most := max(catalog.Window(m.Context), m.MaxContext); most > 0 && most < n {
 			return s.CappedOwn(most)
 		}
 		return s.CappedOwn(n)
