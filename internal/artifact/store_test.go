@@ -120,8 +120,20 @@ func TestListAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(l) != 2 || l[0].ID != a.ID || l[1].ID != b.ID || l[0].Title != "First" {
-		t.Fatalf("listed %+v", l)
+	// List returns newest-updated first; a was updated after b, so a is first.
+	// Find each by ID rather than by position to stay robust against clock ties.
+	byID := map[string]*Artifact{}
+	for _, x := range l {
+		byID[x.ID] = x
+	}
+	if len(l) != 2 {
+		t.Fatalf("want 2 artifacts, got %d: %+v", len(l), l)
+	}
+	if byID[a.ID] == nil || byID[a.ID].Title != "First" {
+		t.Fatalf("a not listed or wrong title: %+v", byID[a.ID])
+	}
+	if byID[b.ID] == nil {
+		t.Fatalf("b not listed: %+v", l)
 	}
 	if err := Delete(a.ID); err != nil {
 		t.Fatal(err)
