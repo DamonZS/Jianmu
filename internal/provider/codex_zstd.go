@@ -62,6 +62,11 @@ func CodexZstdForTests(on bool) (restore func()) {
 	return func() { codexZstdOff.Store(was) }
 }
 
+// RequestZstdBytes is the smallest Responses request body compressed for a
+// provider with RequestZstd enabled. Smaller bodies do not repay the extra
+// encoding and proxy framing costs.
+const RequestZstdBytes = 256 << 10
+
 // CodexCompressed sends req's body, body, zstd-compressed as Codex's own
 // client sends it, when req is a turn to the ChatGPT backend
 // (CodexBase/responses), and as it is otherwise. It is called once the
@@ -71,10 +76,32 @@ func CodexCompressed(req *http.Request, body []byte) int {
 	if req.Method != http.MethodPost || codexZstdOff.Load() || !codexTurnURL(req.URL) {
 		return len(body)
 	}
+	return compressZstd(req, body)
+}
+
+// CompressResponsesRequest compresses a large Responses turn when its
+// provider explicitly opted in. The caller supplies the protocol endpoint
+// path separately because a relay URL may prepend a proxy route.
+func CompressResponsesRequest(req *http.Request, body []byte, endpoint string) int {
+	if req.Method != http.MethodPost || endpoint != "/responses" || len(body) < RequestZstdBytes {
+		return len(body)
+	}
+	return compressZstd(req, body)
+}
+
+func compressZstd(req *http.Request, body []byte) int {
 	if enc := req.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
-		return len(body) // already encoded: as Codex, never twice
+		return len(body) // already encoded: never compress twice
+	}
+	for name := range req.Header {
+		if strings.EqualFold(name, "Digest") || strings.EqualFold(name, "Content-Digest") || strings.EqualFold(name, "Signature") || strings.EqualFold(name, "Signature-Input") {
+			return len(body) // these sign or hash the plain body
+		}
 	}
 	z := codexZstd.EncodeAll(body, make([]byte, 0, len(body)/8+64))
+	if len(z) >= len(body)-len(body)/10 {
+		return len(body)
+	}
 	SetBody(req, z)
 	req.Header.Del("Content-Length")
 	req.Header.Set("Content-Encoding", "zstd")

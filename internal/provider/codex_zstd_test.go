@@ -62,6 +62,49 @@ func TestCodexCompressed(t *testing.T) {
 // Large turns stay within Codex's client's 2 MiB window. The repeated
 // image is farther back than 4 MiB, as inline screenshots in a history
 // can be, so the encoder's default 8 MiB window would reach it.
+func TestCompressResponsesRequestLeavesSignedBodiesAlone(t *testing.T) {
+	body := bytes.Repeat([]byte(`{"model":"m","input":"repeat"}`), RequestZstdBytes)
+	for _, header := range []string{"Digest", "Content-Digest", "Signature", "Signature-Input"} {
+		req, err := http.NewRequest(http.MethodPost, "https://relay.example/v1/responses", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set(header, "signed-value")
+		if n := CompressResponsesRequest(req, body, "/responses"); n != len(body) || req.Header.Get("Content-Encoding") != "" {
+			t.Errorf("%s: compressed %d bytes", header, n)
+		}
+	}
+}
+
+func TestCompressResponsesRequestLeavesIncompressibleBodiesAlone(t *testing.T) {
+	body := make([]byte, RequestZstdBytes)
+	rng := rand.New(rand.NewPCG(41, 93))
+	for i := range body {
+		body[i] = byte(rng.Uint32())
+	}
+	req, err := http.NewRequest(http.MethodPost, "https://relay.example/v1/responses", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := CompressResponsesRequest(req, body, "/responses"); n != len(body) || req.Header.Get("Content-Encoding") != "" {
+		t.Fatalf("incompressible body was sent compressed: %d/%d", n, len(body))
+	}
+}
+
+func TestCompressResponsesRequestLeavesEncodedBodiesAlone(t *testing.T) {
+	body := bytes.Repeat([]byte(`{"model":"m","input":"repeat"}`), RequestZstdBytes)
+	for _, header := range []string{"gzip", "br", "zstd"} {
+		req, err := http.NewRequest(http.MethodPost, "https://relay.example/v1/responses", bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Encoding", header)
+		if n := CompressResponsesRequest(req, body, "/responses"); n != len(body) || req.Header.Get("Content-Encoding") != header {
+			t.Errorf("%s: compressed %d bytes, encoding %q", header, n, req.Header.Get("Content-Encoding"))
+		}
+	}
+}
+
 func TestCodexCompressedLargeImageTurn(t *testing.T) {
 	t.Cleanup(CodexZstdForTests(true))
 	img := image.NewGray(image.Rect(0, 0, 2048, 2048))

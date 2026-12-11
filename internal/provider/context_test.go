@@ -8,6 +8,38 @@ import (
 	"github.com/DamonZS/Jianmu/internal/catalog"
 )
 
+func TestRequestZstdSurvivesProviderSaveOnlyForResponsesKeyProviders(t *testing.T) {
+	preset := Preset("toporeduce")
+	if preset == nil {
+		t.Fatal("toporeduce preset missing")
+	}
+	p := Provider{ID: "toporeduce-test", Name: preset.Name, Preset: preset.ID, Key: "test-key", Responses: "https://api.toporeduce.cn/v1", RequestZstd: true}
+	if err := Save(p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Find(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.RequestZstd {
+		t.Fatal("RequestZstd was dropped while saving a key-based preset Responses provider")
+	}
+	got.RequestZstd = false
+	if err := Save(*got); err != nil {
+		t.Fatal(err)
+	}
+	got, err = Find(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RequestZstd {
+		t.Fatal("saving RequestZstd=false did not turn compression off")
+	}
+	if got := normalize(Provider{RequestZstd: true, Responses: "https://relay.example/v1", Account: &Account{}}); !got.RequestZstd {
+		t.Fatal("normalization overwrote the user's saved setting")
+	}
+}
+
 func TestContextSetByUser(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

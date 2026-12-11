@@ -1,14 +1,17 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/DamonZS/Jianmu/internal/provider"
+	"github.com/klauspost/compress/zstd"
 )
 
 // TestForwardOnceCarriesBiliHeaders holds #3052: a billion-context proxy
@@ -60,6 +63,101 @@ func TestForwardOnceCarriesBiliHeaders(t *testing.T) {
 	}
 	if v := got.Get("Authorization"); v != "Bearer provider-key" {
 		t.Errorf("Authorization = %q, want the provider's key, never the client's", v)
+	}
+}
+
+func TestForwardOnceCompressesLargeResponsesWhenEnabled(t *testing.T) {
+	body := []byte(`{"model":"gpt-6.2-sol","input":"` + strings.Repeat("context ", 80_000) + `"}`)
+	var gotHeader http.Header
+	var gotBody []byte
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeader = r.Header.Clone()
+		gotBody, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{}`)
+	}))
+	defer up.Close()
+
+	p := provider.Provider{Responses: up.URL + "/v1", Key: "provider-key", RequestZstd: true}
+	res, err := New().forwardOnce(context.Background(), p, provider.Responses, "/responses", body, http.Header{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if gotHeader.Get("Content-Encoding") != "zstd" {
+		t.Fatalf("Content-Encoding = %q, want zstd", gotHeader.Get("Content-Encoding"))
+	}
+	if len(gotBody) >= len(body) {
+		t.Fatalf("compressed body has %d bytes, want less than %d", len(gotBody), len(body))
+	}
+	dec, err := zstd.NewReader(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := dec.DecodeAll(gotBody, nil)
+	dec.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(plain, body) {
+		t.Fatal("decompressed request differs from the translated request")
+	}
+}
+
+func TestForwardOnceCompressesOnlyLargeResponsesRequests(t *testing.T) {
+	body := []byte(`{"model":"gpt-6.2-sol","input":"` + strings.Repeat("context ", 80_000) + `"}`)
+	for _, tc := range []struct {
+		name string
+		path string
+		body []byte
+	}{
+		{name: "below threshold", path: "/responses", body: []byte(`{"x":"` + strings.Repeat("x", provider.RequestZstdBytes-9) + `"}`)},
+		{name: "compact", path: "/responses/compact", body: body},
+		{name: "models", path: "/models", body: body},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotHeader http.Header
+			var gotBody []byte
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotHeader = r.Header.Clone()
+				gotBody, _ = io.ReadAll(r.Body)
+				w.Header().Set("Content-Type", "application/json")
+				io.WriteString(w, `{}`)
+			}))
+			defer up.Close()
+			p := provider.Provider{Responses: up.URL, Key: "provider-key", RequestZstd: true}
+			res, err := New().forwardOnce(context.Background(), p, provider.Responses, tc.path, tc.body, http.Header{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if gotHeader.Get("Content-Encoding") != "" || !bytes.Equal(gotBody, tc.body) {
+				t.Fatalf("encoding=%q, body equal=%v", gotHeader.Get("Content-Encoding"), bytes.Equal(gotBody, tc.body))
+			}
+		})
+	}
+}
+
+func TestForwardOnceLeavesResponsesBodyPlainByDefault(t *testing.T) {
+	body := []byte(`{"model":"gpt-6.2-sol","input":"small"}`)
+	var gotHeader http.Header
+	var gotBody []byte
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHeader = r.Header.Clone()
+		gotBody, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{}`)
+	}))
+	defer up.Close()
+
+	p := provider.Provider{Responses: up.URL + "/v1", Key: "provider-key"}
+	res, err := New().forwardOnce(context.Background(), p, provider.Responses, "/responses", body, http.Header{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if gotHeader.Get("Content-Encoding") != "" || !bytes.Equal(gotBody, body) {
+		t.Fatalf("default request encoding %q, body equal=%v", gotHeader.Get("Content-Encoding"), bytes.Equal(gotBody, body))
 	}
 }
 

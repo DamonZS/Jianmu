@@ -6337,6 +6337,8 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 		// a turn goes zstd-compressed, as Codex's own client sends it;
 		// sent plain, ChatGPT answered a 1.1 MB one 503 (ylorn on X)
 		sent = provider.CodexCompressed(req, body)
+	} else if p.RequestZstd && to == provider.Responses && p.Account == nil && !p.IsPlugin() && !p.IsVertex() {
+		sent = provider.CompressResponsesRequest(req, body, path)
 	}
 	// the bytes go on the wire whether the vendor answers or not, counted
 	// for the request's ledger row (#4456)

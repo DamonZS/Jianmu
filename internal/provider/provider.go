@@ -419,6 +419,10 @@ type Provider struct {
 	// <id> socket=`.
 	Socket string `json:"socket,omitempty"`
 
+	// RequestZstd compresses large JSON Responses requests for a relay
+	// that accepts Content-Encoding: zstd. Off by default.
+	RequestZstd bool `json:"requestZstd,omitempty"`
+
 	// NativeCompaction has Codex's compaction_trigger go to the provider
 	// as Codex sent it, and the compaction the provider writes back go to
 	// Codex as it came (#1099), where jianmu otherwise asks the model for
@@ -1575,6 +1579,7 @@ func AddCopy(p Provider, from string) (string, error) {
 	if p.Socket == "" {
 		p.Socket = src.Socket
 	}
+	p.RequestZstd = p.RequestZstd || src.RequestZstd
 	p.JianmuUserAgent = p.JianmuUserAgent || src.JianmuUserAgent
 	if p.Website == "" {
 		p.Website = src.Website

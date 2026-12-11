@@ -9,6 +9,26 @@ import (
 // socket= sends a Responses provider's turns over the Responses WebSocket
 // (#5781, matrix0487 on Discord): auto, on, or off for HTTP alone. One
 // without a Responses URL, or a signed-in account, takes none.
+func TestProviderSetRequestZstd(t *testing.T) {
+	p := provider.Provider{ID: "relay", Name: "Relay", Key: "k", Preset: "toporeduce", Responses: "https://relay.example/v1"}
+	for _, c := range []struct {
+		v    string
+		want bool
+	}{{"on", true}, {"YES", true}, {"off", false}, {"no", false}, {"default", false}} {
+		if err := applyPairs(&p, []string{"request-zstd=" + c.v}); err != nil || p.RequestZstd != c.want {
+			t.Fatalf("request-zstd=%s: %v, got %v", c.v, err, p.RequestZstd)
+		}
+	}
+	p.RequestZstd = true
+	if err := applyPairs(&p, []string{"request-zstd=sometimes"}); err == nil || !p.RequestZstd {
+		t.Fatalf("invalid request-zstd changed state: %v, %v", err, p.RequestZstd)
+	}
+	p.Responses = ""
+	if err := applyPairs(&p, []string{"request-zstd=on"}); err == nil {
+		t.Fatal("provider without Responses endpoint took request-zstd")
+	}
+}
+
 func TestProviderSetSocket(t *testing.T) {
 	p := provider.Provider{ID: "relay", Name: "Relay", Key: "k", Responses: "https://relay.example/v1"}
 	for _, c := range []struct{ v, want string }{{"auto", "auto"}, {"on", "on"}, {"off", "off"}, {"AUTO", "auto"}, {"default", ""}} {

@@ -70,6 +70,8 @@ const providerUsage = `usage:
                                           over HTTP when it can't, and over HTTP alone for 10m once the host
                                           refuses it; socket=on tries it every turn; socket=off uses HTTP;
                                           socket=default is auto on https://api.openai.com, off elsewhere
+                                          request-zstd=on compresses Responses JSON bodies >=256 KiB;
+                                          only use when the upstream supports Content-Encoding: zstd
                                           errors=pass sends the agent its errors as the vendor sent them:
                                           asked once, nothing read into them, no other provider tried;
                                           errors=jianmu, the default, has jianmu handle them
@@ -1308,6 +1310,18 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 				return fmt.Errorf("socket=auto|on|off|default, not %q", v)
 			}
 			p.Socket = s
+		case "request-zstd":
+			if p.Responses == "" || p.Account != nil || p.IsPlugin() || p.IsVertex() {
+				return fmt.Errorf("request-zstd is only available for a Responses API key provider")
+			}
+			switch strings.ToLower(v) {
+			case "on", "yes":
+				p.RequestZstd = true
+			case "off", "no", "default":
+				p.RequestZstd = false
+			default:
+				return fmt.Errorf("request-zstd=on|off|default, not %q", v)
+			}
 		case "patience":
 			// how long a request to the provider alone is kept while it
 			// is busy, as a group's Patience (zoecats on Discord)
