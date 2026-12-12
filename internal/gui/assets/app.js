@@ -9837,17 +9837,6 @@ function drawEditor(p, presetID) {
   }
 
   const addressOf = (k) => (draft[k] ?? (isNew && pr ? pr[k] : "")) || "";
-  const requestZstdable = () => !p?.account && !!addressOf("responses");
-  if (!p?.account && (p || pr)) {
-    const [ztk, zcb] = tick(t("Compress large Responses requests with zstd"), !!draft.requestZstd);
-    zcb.onchange = () => { draft.requestZstd = zcb.checked; };
-    const zrow = field(t("Request compression"), ztk, t("Only for POST /responses with JSON bodies of 256 KiB or more. The upstream must support Content-Encoding: zstd; leave this off unless confirmed."));
-    const showZstd = () => { for (const e of zrow) e.style.display = requestZstdable() ? "" : "none"; };
-    showZstd();
-    advIn.append(...zrow);
-    const was = showTLS;
-    showTLS = () => { was(); showZstd(); };
-  }
   // another jianmu masks by its own Settings (CrazyMouse_TT on X)
   const remote = (p?.preset || pr?.id) === "remote-jianmu";
   advIn.append(...unmaskRow(t(remote ? "The other jianmu gets requests as written and masks them by its own Settings › Privacy. Off, they are masked here first." : "For a model running on this computer or your local network: secrets, personal data and your masked words go to it as written. Leave it off for a local relay or proxy that passes requests on to a vendor."), () => remote ? [] : ["chat", "responses", "anthropic", "gemini", "decide"].map(addressOf)));
@@ -9888,7 +9877,7 @@ function drawEditor(p, presetID) {
   const socketable = () => !p?.account && (p?.preset || pr?.id) !== "google-vertex" && /^\s*https?:\/\//i.test(addressOf("responses"));
   const socketAt = advIn.appendChild(document.createComment("")), socketDraft = draft;
   import("./socketrow.js").then(({ socketRow }) => {
-    if (draft === socketDraft) (showSocket = socketRow(socketAt, draft, socketable))();
+    if (draft === socketDraft) (showSocket = socketRow(socketAt, draft, socketable, () => !p?.account && !!addressOf("responses")))();
   }, statusErr);
   // off, a 429 or quota refusal rests none of its keys (LimitRestOff, zoecats)
   if (custom) {

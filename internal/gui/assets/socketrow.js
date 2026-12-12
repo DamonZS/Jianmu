@@ -1,4 +1,4 @@
-export function socketRow(anchor, draft, socketable) {
+export function socketRow(anchor, draft, socketable, compressible) {
   const control = el("select", "socket-mode");
   control.name = "socket";
   for (const [value, label] of [["", "Default"], ["auto", "Automatic"], ["on", "On"], ["off", "Off"]]) {
@@ -6,10 +6,15 @@ export function socketRow(anchor, draft, socketable) {
   }
   control.value = draft.socket || "";
   control.onchange = () => { draft.socket = control.value; };
-  const row = field(t("WebSocket"), control);
-  anchor.replaceWith(...row);
+  const socket = field(t("WebSocket"), control);
+  const [toggle, checkbox] = tick(t("Compress large Responses requests with zstd"), !!draft.requestZstd);
+  checkbox.onchange = () => { draft.requestZstd = checkbox.checked; };
+  const compression = field(t("Request compression"), toggle, t("Only for POST /responses with JSON bodies of 256 KiB or more. The upstream must support Content-Encoding: zstd; leave this off unless confirmed."));
+  anchor.replaceWith(...socket, ...compression);
   return () => {
-    const display = socketable() ? "" : "none";
-    for (const element of row) element.style.display = display;
+    const socketDisplay = socketable() ? "" : "none";
+    const compressionDisplay = compressible() ? "" : "none";
+    for (const element of socket) element.style.display = socketDisplay;
+    for (const element of compression) element.style.display = compressionDisplay;
   };
 }

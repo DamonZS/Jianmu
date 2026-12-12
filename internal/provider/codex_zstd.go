@@ -76,7 +76,7 @@ func CodexCompressed(req *http.Request, body []byte) int {
 	if req.Method != http.MethodPost || codexZstdOff.Load() || !codexTurnURL(req.URL) {
 		return len(body)
 	}
-	return compressZstd(req, body)
+	return compressZstd(req, body, false)
 }
 
 // CompressResponsesRequest compresses a large Responses turn when its
@@ -86,26 +86,34 @@ func CompressResponsesRequest(req *http.Request, body []byte, endpoint string) i
 	if req.Method != http.MethodPost || endpoint != "/responses" || len(body) < RequestZstdBytes {
 		return len(body)
 	}
-	return compressZstd(req, body)
+	if signedBody(req.Header) {
+		return len(body)
+	}
+	return compressZstd(req, body, true)
 }
 
-func compressZstd(req *http.Request, body []byte) int {
+func compressZstd(req *http.Request, body []byte, requireSavings bool) int {
 	if enc := req.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
-		return len(body) // already encoded: never compress twice
-	}
-	for name := range req.Header {
-		if strings.EqualFold(name, "Digest") || strings.EqualFold(name, "Content-Digest") || strings.EqualFold(name, "Signature") || strings.EqualFold(name, "Signature-Input") {
-			return len(body) // these sign or hash the plain body
-		}
+		return len(body) // already encoded: never twice
 	}
 	z := codexZstd.EncodeAll(body, make([]byte, 0, len(body)/8+64))
-	if len(z) >= len(body)-len(body)/10 {
+	// Codex's native wire format is zstd regardless of compression ratio.
+	if requireSavings && len(z) > len(body)-len(body)/10 {
 		return len(body)
 	}
 	SetBody(req, z)
 	req.Header.Del("Content-Length")
 	req.Header.Set("Content-Encoding", "zstd")
 	return len(z)
+}
+
+func signedBody(h http.Header) bool {
+	for name := range h {
+		if strings.EqualFold(name, "Digest") || strings.EqualFold(name, "Content-Digest") || strings.EqualFold(name, "Signature") || strings.EqualFold(name, "Signature-Input") {
+			return true
+		}
+	}
+	return false
 }
 
 // codexTurnURL is CodexBase's /responses, where Codex sends a turn.

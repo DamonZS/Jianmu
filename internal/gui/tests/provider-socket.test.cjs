@@ -19,7 +19,7 @@ const base = {
   key: { set: true, masked: "sk-…one" }, keyList: [], balanceToken: { takes: false, set: false }, proxy: "", searches: false,
 };
 const relay = { ...base, id: "relay", name: "Relay Hub", responses: "https://relay.example/v1", takesSocket: true, socket: "" };
-const kept = { ...base, id: "kept", name: "Kept Hub", responses: "https://kept.example/v1", takesSocket: true, socket: "on" };
+const kept = { ...base, id: "kept", name: "Kept Hub", responses: "https://kept.example/v1", takesSocket: true, socket: "on", requestZstd: true };
 const chat = { ...base, id: "chat", name: "Chat Hub", chat: "https://chat.example/v1", takesSocket: false };
 const codex = {
   id: "codex", name: "Codex", icon: "codex-color", chat: "", responses: "", anthropic: "", catalog: "",
@@ -50,7 +50,8 @@ function serve(lang, posts) {
   };
 }
 
-const strings = ["WebSocket", "Default", "Automatic", "On", "Off"];
+const zstd = "Compress large Responses requests with zstd";
+const strings = [zstd, "Request compression", "WebSocket", "Default", "Automatic", "On", "Off"];
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
@@ -84,6 +85,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         if (!(await adv(page).evaluate((d) => d.open))) await adv(page).locator(":scope > summary").click();
       };
       const box = (page, w) => adv(page).getByRole("combobox", { name: w.WebSocket, exact: true, includeHidden: true });
+      const compression = (page, w) => adv(page).getByRole("checkbox", { name: w[zstd] });
       const save = async (page, posts, w) => {
         const n = posts.length;
         await page.locator(".editor .bar").getByRole("button", { name: w.Save, exact: true }).click();
@@ -104,11 +106,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const r = await box(page, w).boundingBox();
         assert.ok(r.width > 0 && r.x >= 0 && r.x + r.width <= width, `the control fits: ${JSON.stringify(r)}`);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "no sideways scroll");
+        assert.equal(await compression(page, w).isChecked(), false);
+        await compression(page, w).check();
         await box(page, w).selectOption("auto");
         const saved = await save(page, posts, w);
         assert.equal(saved.action, "save");
         assert.equal(saved.body.id, "relay");
         assert.equal(saved.body.socket, "auto");
+        assert.equal(saved.body.requestZstd, true);
         assert.deepEqual(errors, []);
       });
 
@@ -117,6 +122,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await adv(page).waitFor({ state: "attached" });
         assert.equal(await adv(page).evaluate((d) => d.open), true, "Advanced opens when it holds a setting");
         assert.equal(await box(page, w).inputValue(), "on");
+        assert.equal(await compression(page, w).isChecked(), true);
         let saved = await save(page, posts, w);
         assert.equal(saved.body.socket, "on", "a Save leaves the CLI's on as it was");
         await page.locator(".editor .bar").waitFor({ state: "detached" });
@@ -124,10 +130,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator(".editor .bar").waitFor();
         await adv(page).waitFor({ state: "attached" });
         await box(page, w).scrollIntoViewIfNeeded();
+        await compression(page, w).uncheck();
         await box(page, w).selectOption("off");
         saved = await save(page, posts, w);
         assert.equal(saved.body.id, "kept");
         assert.equal(saved.body.socket, "off");
+        assert.equal(saved.body.requestZstd, false);
         assert.deepEqual(errors, []);
       });
 
@@ -136,7 +144,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           const { page, errors, posts, w } = await open(t, "Chat Hub");
           await unfold(page);
           assert.equal(await box(page, w).isVisible(), false);
+          assert.equal(await compression(page, w).isVisible(), false);
           const saved = await save(page, posts, w);
+          assert.equal("requestZstd" in saved.body, false);
           assert.equal("socket" in saved.body, false, `sent: ${JSON.stringify(saved.body)}`);
           assert.deepEqual(errors, []);
         }
