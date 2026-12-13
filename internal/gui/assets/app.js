@@ -9875,9 +9875,10 @@ function drawEditor(p, presetID) {
     advIn.append(...crow);
   }
   const socketable = () => !p?.account && (p?.preset || pr?.id) !== "google-vertex" && /^\s*https?:\/\//i.test(addressOf("responses"));
+  const compressionable = () => !p?.account && (p?.preset || pr?.id) !== "google-vertex" && ["chat", "responses", "anthropic", "gemini"].some((api) => !!addressOf(api));
   const socketAt = advIn.appendChild(document.createComment("")), socketDraft = draft;
   import("./socketrow.js").then(({ socketRow }) => {
-    if (draft === socketDraft) (showSocket = socketRow(socketAt, draft, socketable, () => !p?.account && !!addressOf("responses")))();
+    if (draft === socketDraft) (showSocket = socketRow(socketAt, draft, socketable, compressionable))();
   }, statusErr);
   // off, a 429 or quota refusal rests none of its keys (LimitRestOff, zoecats)
   if (custom) {

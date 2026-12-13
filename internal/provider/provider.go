@@ -419,8 +419,8 @@ type Provider struct {
 	// <id> socket=`.
 	Socket string `json:"socket,omitempty"`
 
-	// RequestZstd compresses large JSON Responses requests for a relay
-	// that accepts Content-Encoding: zstd. Off by default.
+	// RequestZstd compresses large JSON inference requests for an explicitly
+	// opted-in upstream that accepts Content-Encoding: zstd. Off by default.
 	RequestZstd bool `json:"requestZstd,omitempty"`
 
 	// NativeCompaction has Codex's compaction_trigger go to the provider

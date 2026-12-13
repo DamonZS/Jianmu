@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -101,6 +102,60 @@ func TestForwardOnceCompressesLargeResponsesWhenEnabled(t *testing.T) {
 	}
 	if !bytes.Equal(plain, body) {
 		t.Fatal("decompressed request differs from the translated request")
+	}
+}
+
+func TestForwardOnceCompressesLargeRequestsForCompatibleProtocols(t *testing.T) {
+	body := []byte(`{"model":"m","input":"` + strings.Repeat("context ", 80_000) + `"}`)
+	cases := []struct {
+		name  string
+		proto provider.Protocol
+		path  string
+		set   func(string) provider.Provider
+	}{
+		{name: "chat completions", proto: provider.Chat, path: "/chat/completions", set: func(base string) provider.Provider {
+			return provider.Provider{Chat: base + "/v1", Key: "key", RequestZstd: true}
+		}},
+		{name: "responses", proto: provider.Responses, path: "/responses", set: func(base string) provider.Provider {
+			return provider.Provider{Responses: base + "/v1", Key: "key", RequestZstd: true}
+		}},
+		{name: "anthropic messages", proto: provider.Anthropic, path: "/messages", set: func(base string) provider.Provider {
+			return provider.Provider{Anthropic: base + "/v1", Key: "key", RequestZstd: true}
+		}},
+		{name: "gemini generation", proto: provider.Gemini, path: "/v1beta/models/gemini-test:streamGenerateContent?alt=sse", set: func(base string) provider.Provider {
+			return provider.Provider{Gemini: base, Key: "key", RequestZstd: true}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotHeader http.Header
+			var gotBody []byte
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotHeader = r.Header.Clone()
+				gotBody, _ = io.ReadAll(r.Body)
+				w.Header().Set("Content-Type", "application/json")
+				io.WriteString(w, `{}`)
+			}))
+			defer up.Close()
+			p := tc.set(up.URL)
+			res, err := New().forwardOnce(context.Background(), p, tc.proto, tc.path, body, http.Header{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if gotHeader.Get("Content-Encoding") != "zstd" {
+				t.Fatalf("Content-Encoding = %q, want zstd", gotHeader.Get("Content-Encoding"))
+			}
+			dec, err := zstd.NewReader(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plain, err := dec.DecodeAll(gotBody, nil)
+			dec.Close()
+			if err != nil || !json.Valid(plain) {
+				t.Fatalf("decoded request is not valid JSON: err=%v body=%q", err, plain[:min(len(plain), 100)])
+			}
+		})
 	}
 }
 

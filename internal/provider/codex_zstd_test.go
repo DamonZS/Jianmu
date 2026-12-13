@@ -69,6 +69,7 @@ func TestCompressResponsesRequestLeavesSignedBodiesAlone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set(header, "signed-value")
 		if n := CompressResponsesRequest(req, body, "/responses"); n != len(body) || req.Header.Get("Content-Encoding") != "" {
 			t.Errorf("%s: compressed %d bytes", header, n)
@@ -86,6 +87,7 @@ func TestCompressResponsesRequestLeavesIncompressibleBodiesAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.Header.Set("Content-Type", "application/json")
 	if n := CompressResponsesRequest(req, body, "/responses"); n != len(body) || req.Header.Get("Content-Encoding") != "" {
 		t.Fatalf("incompressible body was sent compressed: %d/%d", n, len(body))
 	}
@@ -98,10 +100,70 @@ func TestCompressResponsesRequestLeavesEncodedBodiesAlone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Content-Encoding", header)
 		if n := CompressResponsesRequest(req, body, "/responses"); n != len(body) || req.Header.Get("Content-Encoding") != header {
 			t.Errorf("%s: compressed %d bytes, encoding %q", header, n, req.Header.Get("Content-Encoding"))
 		}
+	}
+}
+
+func TestCompressJSONRequestAcrossProtocols(t *testing.T) {
+	body := []byte(`{"model":"m","input":"` + strings.Repeat("repeat ", RequestZstdBytes/7) + `"}`)
+	cases := []struct {
+		name  string
+		proto Protocol
+		path  string
+		want  bool
+	}{
+		{name: "chat completions", proto: Chat, path: "/v1/chat/completions", want: true},
+		{name: "responses", proto: Responses, path: "/v1/responses", want: true},
+		{name: "anthropic messages", proto: Anthropic, path: "/v1/messages", want: true},
+		{name: "gemini generate", proto: Gemini, path: "/v1beta/models/gemini-2.5-pro:generateContent", want: true},
+		{name: "gemini stream generate", proto: Gemini, path: "/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse", want: true},
+		{name: "token count", proto: Anthropic, path: "/v1/messages/count_tokens", want: false},
+		{name: "chat models", proto: Chat, path: "/v1/models", want: false},
+		{name: "unsupported protocol", proto: Protocol("decide"), path: "/v1/decide", want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := http.NewRequest(http.MethodPost, "https://relay.example"+tc.path, bytes.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json; charset=utf-8")
+			n := CompressJSONRequest(req, body, tc.proto, tc.path)
+			compressed := req.Header.Get("Content-Encoding") == "zstd"
+			if compressed != tc.want {
+				t.Fatalf("compressed=%v, want %v (bytes=%d)", compressed, tc.want, n)
+			}
+			if tc.want {
+				wire, err := io.ReadAll(req.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				d, err := zstd.NewReader(nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer d.Close()
+				got, err := d.DecodeAll(wire, nil)
+				if err != nil || !bytes.Equal(got, body) {
+					t.Fatalf("decoded body differs: bytes=%d err=%v", len(got), err)
+				}
+			}
+		})
+	}
+}
+
+func TestCompressJSONRequestRequiresJSONContentType(t *testing.T) {
+	body := bytes.Repeat([]byte(`{"x":"repeat"}`), RequestZstdBytes)
+	req, err := http.NewRequest(http.MethodPost, "https://relay.example/v1/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := CompressJSONRequest(req, body, Chat, "/v1/chat/completions"); n != len(body) || req.Header.Get("Content-Encoding") != "" {
+		t.Fatal("request without JSON Content-Type was compressed")
 	}
 }
 

@@ -80,16 +80,45 @@ func CodexCompressed(req *http.Request, body []byte) int {
 }
 
 // CompressResponsesRequest compresses a large Responses turn when its
-// provider explicitly opted in. The caller supplies the protocol endpoint
-// path separately because a relay URL may prepend a proxy route.
+// provider explicitly opted in. Kept as a narrow wrapper for callers and
+// tests that need to name this endpoint specifically.
 func CompressResponsesRequest(req *http.Request, body []byte, endpoint string) int {
-	if req.Method != http.MethodPost || endpoint != "/responses" || len(body) < RequestZstdBytes {
+	return CompressJSONRequest(req, body, Responses, endpoint)
+}
+
+// CompressJSONRequest compresses a large JSON inference request for an
+// explicitly opted-in provider. Only conversation-generation endpoints
+// are eligible: metadata, token-counting and other auxiliary APIs stay plain.
+// The caller supplies the protocol endpoint path because a relay URL may
+// prepend a proxy route.
+func CompressJSONRequest(req *http.Request, body []byte, proto Protocol, endpoint string) int {
+	if req.Method != http.MethodPost || len(body) < RequestZstdBytes || !jsonRequest(req) || !compressibleEndpoint(proto, endpoint) {
 		return len(body)
 	}
 	if signedBody(req.Header) {
 		return len(body)
 	}
 	return compressZstd(req, body, true)
+}
+
+func jsonRequest(req *http.Request) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(req.Header.Get("Content-Type"))), "application/json")
+}
+
+func compressibleEndpoint(proto Protocol, endpoint string) bool {
+	path, _, _ := strings.Cut(endpoint, "?")
+	switch proto {
+	case Chat:
+		return strings.HasSuffix(path, "/chat/completions")
+	case Responses:
+		return strings.HasSuffix(path, "/responses")
+	case Anthropic:
+		return strings.HasSuffix(path, "/messages")
+	case Gemini:
+		return path == "/generate" || strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent")
+	default:
+		return false
+	}
 }
 
 func compressZstd(req *http.Request, body []byte, requireSavings bool) int {

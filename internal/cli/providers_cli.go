@@ -70,8 +70,9 @@ const providerUsage = `usage:
                                           over HTTP when it can't, and over HTTP alone for 10m once the host
                                           refuses it; socket=on tries it every turn; socket=off uses HTTP;
                                           socket=default is auto on https://api.openai.com, off elsewhere
-                                          request-zstd=on compresses Responses JSON bodies >=256 KiB;
-                                          only use when the upstream supports Content-Encoding: zstd
+                                          request-zstd=on compresses large JSON inference requests (Chat,
+                                          Responses, Anthropic Messages, Gemini); upstream must support
+                                          Content-Encoding: zstd
                                           errors=pass sends the agent its errors as the vendor sent them:
                                           asked once, nothing read into them, no other provider tried;
                                           errors=jianmu, the default, has jianmu handle them
@@ -1311,8 +1312,8 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 			}
 			p.Socket = s
 		case "request-zstd":
-			if p.Responses == "" || p.Account != nil || p.IsPlugin() || p.IsVertex() {
-				return fmt.Errorf("request-zstd is only available for a Responses API key provider")
+			if p.Chat == "" && p.Responses == "" && p.Anthropic == "" && p.Gemini == "" || p.Account != nil || p.IsPlugin() || p.IsVertex() {
+				return fmt.Errorf("request-zstd is only available for a custom API-key provider with a supported JSON endpoint")
 			}
 			switch strings.ToLower(v) {
 			case "on", "yes":

@@ -2160,8 +2160,8 @@ func providerRoutes(mux *http.ServeMux, w Windows) {
 				fail(rw, fmt.Errorf("%s can't carry Codex's native compaction: only a provider with a Responses API, a ChatGPT account or GitHub Copilot can", cmp.Or(in.Name, in.ID)))
 				return
 			}
-			if req.RequestZstd != nil && *req.RequestZstd && (in.Responses == "" || in.Account != nil || in.IsPlugin() || in.IsVertex()) {
-				fail(rw, errors.New("requestZstd is only available for a Responses API key provider"))
+			if req.RequestZstd != nil && *req.RequestZstd && (in.Chat == "" && in.Responses == "" && in.Anthropic == "" && in.Gemini == "" || in.Account != nil || in.IsPlugin() || in.IsVertex()) {
+				fail(rw, errors.New("requestZstd is only available for a custom API-key provider with a supported JSON endpoint"))
 				return
 			}
 			if req.New {
