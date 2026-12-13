@@ -81,9 +81,18 @@ func plainVendorTransport(wait time.Duration) *http.Transport {
 		Proxy:                 netproxy.Func,
 		ResponseHeaderTimeout: wait,
 		MaxIdleConnsPerHost:   8,
-		IdleConnTimeout:       90 * time.Second,
-		ForceAttemptHTTP2:     true,
-		TLSClientConfig:       upstreamTLS,
+		// Shorter than the idle timeout of most vendors' fronts, NATs
+		// and proxies: one of them may have forgotten a connection
+		// while Go still kept it, and a turn written into it failed
+		// with "wsasend: An existing connection was forcibly closed
+		// by the remote host" (a Codex /v1/responses turn with a
+		// 664k-token context). 90s outlived them; 30s costs one more
+		// handshake after half a minute of no requests, nothing to a
+		// turn whose body and stream take minutes. A connection that
+		// is dropped sooner is still sent again by replayable.
+		IdleConnTimeout:   30 * time.Second,
+		ForceAttemptHTTP2: true,
+		TLSClientConfig:   upstreamTLS,
 	}
 }
 
@@ -154,32 +163,39 @@ func lostPing(err error) bool {
 	return strings.Contains(err.Error(), "http2: client connection lost")
 }
 
-// replayable lets Go's transport send a request again, at once and on a new
-// connection, when the kept-alive connection it went out on turns out to
-// be dropped: written into, and closed before a byte of a reply ("EOF",
-// "write: broken pipe"). Go does so only for a request it may replay — a
-// GET, or one marked idempotent — and only on a reused connection, so a
-// POST to a vendor failed as a 502 and was asked again after a pause, each
-// pause on a connection a proxy or the vendor's front had dropped while
-// idle (#2136: Pi's Codex turn through Clash, "write: broken pipe" then
-// "EOF", 14.5s before the third try). The mark is an X-Idempotency-Key with
+// replayable lets a request be sent again on a new connection when the
+// one it went out on was closed by the far side before the request was
+// sent: Go's transports do that themselves only for some of these ends —
+// a GET or a request marked idempotent on a kept-alive HTTP/1.1 connection
+// whose reply was EOF (#2136: Pi's Codex turn through Clash), a fresh
+// connection closed before anything was written, an HTTP/2 connection
+// that said GOAWAY. A POST whose large body was partly written into a
+// stale keep-alive connection, HTTP/1.1 or HTTP/2, is left to fail: the
+// write error is neither "nothing written" nor a read error, so Go will
+// not retry it (Windows: "wsasend: An existing connection was forcibly
+// closed by the remote host"). jianmu's routing asked the vendor again a
+// second later, usually on a new connection; here it is asked again at
+// once, without the 502 in between. The mark is an X-Idempotency-Key with
 // no value, which Go reads and never sends: the vendor sees the request as
-// before. jianmu already asked the same request again after these errors,
-// so nothing is sent that wasn't before, only sooner.
+// before, and nothing goes out that the routing didn't already send.
 type replayable struct{ http.RoundTripper }
 
-// RoundTrip sends req, marked so. A new connection closed by the far side
-// as soon as it opened — right after the TLS handshake, while the request
+// RoundTrip sends req, marked so. A connection closed by the far side as
+// soon as it opened — right after the TLS handshake, while the request
 // was being written — Go gives up on at once, as it isn't a kept-alive
-// one: "write tcp …: use of closed network connection". The vendor never
-// had the whole request, so it is sent again on another new connection,
-// after a moment, up to unsentAgain times (dealyang_ on X: a Codex turn through a TUN proxy's
-// fake IP, 198.18.0.17, failed with it on every reconnect). When the
+// one: "write tcp …: use of closed network connection" (dealyang_ on X:
+// a Codex turn through a TUN proxy's fake IP, 198.18.0.17). When the
 // reader saw the close before the write began, as on a busy machine, Go
-// says only "EOF"; that too goes again, as long as the request's write
-// had not finished (#5519). Still closed,
-// the error says why (errClosedUnsent), and the routing rests nobody for
-// it (failProxy).
+// says only "EOF" (#5519). Both go again, as long as the write had not
+// finished. So does a kept-alive connection that the far side reset
+// while a large body was being written, HTTP/1.1 or HTTP/2: the
+// connection it used is closed here so the next try cannot be handed it
+// again. An HTTP/2 connection's other closes are left to CalmHTTP2 and
+// drawsApart's lostPing (the health check's, the stall guard's). A write
+// that completed before the close is never sent again: the vendor may
+// have acted on it.
+// Still closed, the error says why (errClosedUnsent), and the routing
+// rests nobody for it (failProxy).
 func (t replayable) RoundTrip(req *http.Request) (*http.Response, error) {
 	_, marked := req.Header["Idempotency-Key"]
 	if _, ok := req.Header["X-Idempotency-Key"]; ok {
@@ -194,8 +210,12 @@ func (t replayable) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	for n := 0; ; n++ {
 		var fresh, h2, wrote atomic.Bool
+		var used atomic.Value // net.Conn, once GotConn has run
 		trace := &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) {
 			fresh.Store(!i.Reused)
+			if i.Conn != nil {
+				used.Store(i.Conn)
+			}
 			if tc, ok := i.Conn.(interface{ ConnectionState() tls.ConnectionState }); ok {
 				h2.Store(tc.ConnectionState().NegotiatedProtocol == "h2")
 			}
@@ -204,12 +224,38 @@ func (t replayable) RoundTrip(req *http.Request) (*http.Response, error) {
 		}}
 		try := r.WithContext(httptrace.WithClientTrace(r.Context(), trace))
 		res, err := t.RoundTripper.RoundTrip(try)
-		if err == nil || !fresh.Load() || h2.Load() || req.Context().Err() != nil ||
-			!closedBeforeSent(err) && (wrote.Load() || !endedUnwritten(err)) {
+		if err == nil || req.Context().Err() != nil {
+			return res, err
+		}
+		// Once the write succeeded the vendor may have acted on the
+		// request. On a new connection a close before the write began
+		// is the network's; on a kept-alive one only a reset the far
+		// side sent while the body was going out is safe to send again
+		// — a close of jianmu's own belongs to the health check (#2843)
+		// or the upload transport (#3909), not here.
+		unsent := false
+		switch {
+		case wrote.Load():
+		case h2.Load():
+			// HTTP/2's own closes belong to CalmHTTP2 and to
+			// drawsApart's lostPing (#2843, #3909); only a reset
+			// the far side sent mid-write is sent again here.
+			unsent = remoteWriteReset(err)
+		case fresh.Load():
+			unsent = closedBeforeSent(err) || endedUnwritten(err)
+		default:
+			unsent = closedBeforeSent(err)
+		}
+		if !unsent {
 			return res, err
 		}
 		if n >= len(unsentAgain) || (r.Body != nil && r.Body != http.NoBody && r.GetBody == nil) {
 			return nil, errClosedUnsent{err: err, tries: n + 1}
+		}
+		// The transport's reader may not have seen the close yet: drop
+		// the connection ourselves, so the next try dials a new one.
+		if c, ok := used.Load().(net.Conn); ok {
+			c.Close()
 		}
 		select {
 		case <-req.Context().Done():
@@ -228,7 +274,7 @@ func (t replayable) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 }
 
-// unsentAgain is the pause before each new try of a request whose new
+// unsentAgain is the pause before each new try of a request whose
 // connection was closed before the whole of it was sent.
 var unsentAgain = []time.Duration{250 * time.Millisecond, time.Second}
 
@@ -249,6 +295,23 @@ func closedBeforeSent(err error) bool {
 	var op *net.OpError
 	return errors.As(err, &op) && op.Op == "write" || errors.Is(err, net.ErrClosed) ||
 		strings.Contains(err.Error(), "http: server closed idle connection")
+}
+
+// remoteWriteReset says err is a write the far side ended while the
+// request was still going out — Go's *net.OpError with Op "write" and a
+// syscall error behind it: "wsasend: An existing connection was forcibly
+// closed by the remote host" (Windows' WSAECONNRESET), "broken pipe",
+// "connection reset by peer". A close of jianmu's own is not one:
+// net.ErrClosed / "use of closed network connection" is the health
+// check ending a silent connection (#2843), or stallGuard ending one
+// whose body stopped moving, and those ask again in their own way.
+func remoteWriteReset(err error) bool {
+	var op *net.OpError
+	if !errors.As(err, &op) || op.Op != "write" {
+		return false
+	}
+	return !errors.Is(err, net.ErrClosed) &&
+		!strings.Contains(err.Error(), "use of closed network connection")
 }
 
 // endedUnwritten says err is the reader's end of a connection the far
