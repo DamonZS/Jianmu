@@ -292,9 +292,19 @@ var unsentAgain = []time.Duration{250 * time.Millisecond, time.Second}
 // before the request was handed to the connection is Go's
 // errServerClosedIdle (seen on Windows).
 func closedBeforeSent(err error) bool {
-	var op *net.OpError
-	return errors.As(err, &op) && op.Op == "write" || errors.Is(err, net.ErrClosed) ||
+	return isNetworkWrite(err) || errors.Is(err, net.ErrClosed) ||
 		strings.Contains(err.Error(), "http: server closed idle connection")
+}
+
+func isNetworkWrite(err error) bool {
+	var op *net.OpError
+	if !errors.As(err, &op) {
+		return false
+	}
+	if op.Op == "readfrom" {
+		return errors.As(op.Err, &op) && op.Op == "write"
+	}
+	return op.Op == "write"
 }
 
 // remoteWriteReset says err is a write the far side ended while the
@@ -306,11 +316,7 @@ func closedBeforeSent(err error) bool {
 // check ending a silent connection (#2843), or stallGuard ending one
 // whose body stopped moving, and those ask again in their own way.
 func remoteWriteReset(err error) bool {
-	var op *net.OpError
-	if !errors.As(err, &op) || op.Op != "write" {
-		return false
-	}
-	return !errors.Is(err, net.ErrClosed) &&
+	return isNetworkWrite(err) && !errors.Is(err, net.ErrClosed) &&
 		!strings.Contains(err.Error(), "use of closed network connection")
 }
 

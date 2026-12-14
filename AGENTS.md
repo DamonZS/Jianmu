@@ -1,5 +1,12 @@
 # Notes for coding agents
 
+## Gateway retry regression (2026-12-14)
+
+Release run `49131864894` exposed Go's `readfrom → write` wrapping on Linux.
+Treat the nested write as a write failure, not `readfrom` alone: the source
+body can fail too. Never replay a completed write. Regression coverage:
+`TestReadFromWriteResetIsClosedBeforeSent` and `TestReusedConnectionResetMidBodyIsSentAgain`.
+
 ## Magpie sync baseline
 
 The 2026-12-03 feature port to Jianmu `main` is recorded in

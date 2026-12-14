@@ -205,6 +205,19 @@ func TestReusedConnectionResetMidBodyIsSentAgain(t *testing.T) {
 	}
 }
 
+func TestReadFromWriteResetIsClosedBeforeSent(t *testing.T) {
+	reset := &os.SyscallError{Syscall: "write", Err: errors.New("connection reset by peer")}
+	write := &net.OpError{Op: "write", Net: "tcp", Err: reset}
+	wrapped := &net.OpError{Op: "readfrom", Net: "tcp", Err: write}
+	if !closedBeforeSent(wrapped) || !remoteWriteReset(wrapped) {
+		t.Errorf("missed a write reset inside TCPConn.ReadFrom: %v", wrapped)
+	}
+	read := &net.OpError{Op: "readfrom", Net: "tcp", Err: &net.OpError{Op: "read", Net: "tcp", Err: io.ErrUnexpectedEOF}}
+	if closedBeforeSent(read) || remoteWriteReset(read) {
+		t.Errorf("mistook a body read failure for a write reset: %v", read)
+	}
+}
+
 // Windows words a reset of a keep-alive connection as a wsasend error
 // inside a *net.OpError with Op "write", itself inside a *url.Error from
 // http.Client: that is what closedBeforeSent has to recognise.
