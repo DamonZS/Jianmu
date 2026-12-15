@@ -130,12 +130,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: x64
-            runner: macos-15-intel
-          - arch: arm64
-            runner: macos-15
-    runs-on: ${{ matrix.runner }}
+        arch: [x64, arm64]
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -153,7 +149,7 @@ jobs:
         run: |
           set -eu
           version=$(printf '%s' "$VERSION" | tr -cd 'A-Za-z0-9._+-')
-          make app VERSION="$version"
+          make app VERSION="$version" APP_GOARCH="${ARCH/x64/amd64}"
           cp build/darwin/actool/Assets.car jianmu.app/Contents/Resources/Assets.car
           plutil -insert CFBundleIconName -string AppIcon jianmu.app/Contents/Info.plist
           bundle_version=${version#v}
@@ -242,16 +238,13 @@ jobs:
 
   publish:
     needs: [test, trigger-release, build, macos]
-    # run even when macos jobs were skipped or failed (e.g. runner
-    # unavailable): a release without all DMGs is better than no release,
-    # and clients on Linux and Windows still get the fix. Any macOS DMG
-    # artifacts that did succeed are still included.
+    # Wait for both DMGs, but a runner allocation cancellation should not
+    # block other platforms. Cancelling the workflow still stops publication.
     if: >-
-      always() &&
+      !cancelled() &&
       needs.test.result == 'success' &&
       needs.trigger-release.result == 'success' &&
-      needs.build.result == 'success' &&
-      (needs.macos.result == 'success' || needs.macos.result == 'skipped' || needs.macos.result == 'failure')
+      needs.build.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

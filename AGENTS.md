@@ -1,5 +1,11 @@
 # Notes for coding agents
 
+## macOS release runners (2026-12-15)
+
+Release `49533372241` twice lost the hosted ARM64 job before any step ran.
+Build both DMGs on `macos-15-intel` with `make app APP_GOARCH=amd64` or
+`APP_GOARCH=arm64`. Keep `assetpack` native and check each app with `lipo`.
+
 ## Antigravity desktop on Windows
 
 Detect the desktop app (`antigravity`) via its registered executable and

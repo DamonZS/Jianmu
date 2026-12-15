@@ -47,8 +47,9 @@ build:
 cli:
 	CGO_ENABLED=0 go build -tags nogui -trimpath -ldflags="$(LDFLAGS)" -o jianmu .
 
+# Only the app targets the other Mac architecture; assetpack runs on the host.
 build-release: assets-pack
-	go build -tags "$(TAGS) packedassets" -trimpath -ldflags="$(LDFLAGS)" -o jianmu .
+	$(if $(APP_GOARCH),GOARCH=$(APP_GOARCH) CGO_ENABLED=1) go build -tags "$(TAGS) packedassets" -trimpath -ldflags="$(LDFLAGS)" -o jianmu .
 
 install:
 	go install -tags "$(TAGS)" -trimpath -ldflags="$(LDFLAGS)" .
