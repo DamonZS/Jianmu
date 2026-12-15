@@ -281,6 +281,44 @@ func TestAntigravityDetected(t *testing.T) {
 	}
 }
 
+func TestAntigravityWindowsDesktop(t *testing.T) {
+	home := antigravityHome(t)
+	dir := filepath.Join(home, "custom", "antigravity")
+	version := "2.39.0"
+	previous := windowsRegisteredApp
+	t.Cleanup(func() { windowsRegisteredApp = previous })
+	windowsRegisteredApp = func(guid string) (string, string) {
+		if guid == "121a0be4-63bd-531e-acf8-fc3924c7e984" {
+			return dir, version
+		}
+		return "", ""
+	}
+	writeAt(t, filepath.Join(home, ".gemini", "antigravity-cli", "settings.json"), `{}`)
+	app := antigravity(home)
+	if app.Detected() {
+		t.Fatal("CLI and a stale registry entry were mistaken for the desktop app")
+	}
+	writeAt(t, filepath.Join(dir, "Antigravity.exe"), "")
+	version = "2.14.0"
+	if app.Detected() {
+		t.Fatal("an app before gateway support was detected")
+	}
+	version = "2.39.0"
+	if !app.Detected() || app.AppVersion() != version {
+		t.Fatalf("before first sign-in: desktop version %q, want %q", app.AppVersion(), version)
+	}
+	if err := app.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(home, ".gemini", "config", "config.json")
+	if !app.Wired() || jsonGet(config, "gateway.url")() != gateway.URL() || jsonGet(config, "models.listSource")() != antigravityCatalog() {
+		t.Fatal("desktop gateway or model catalog missing from config.json")
+	}
+	if err := app.Disconnect(); err != nil || app.Wired() {
+		t.Fatalf("disconnect: %v, wired = %v", err, app.Wired())
+	}
+}
+
 // Antigravity's picker lists the gateway's models by id, with no level of
 // its own to pick (MDX-Tom, #4838): its effort is picked in its row among
 // the levels the models it lists have, the default first, kept in jianmu

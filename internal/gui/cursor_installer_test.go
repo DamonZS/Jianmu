@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/DamonZS/Jianmu/internal/agent"
+	"github.com/DamonZS/Jianmu/internal/provider"
 	"github.com/DamonZS/Jianmu/internal/testenv"
 )
 
@@ -20,6 +21,7 @@ func TestCursorDesktopRescan(t *testing.T) {
 	testenv.SetHome(t, home)
 	t.Setenv("LOCALAPPDATA", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("GROK_HOME", filepath.Join(home, ".grok"))
 	t.Cleanup(agent.Rescan)
 	root := filepath.Join(home, "Applications")
 	if runtime.GOOS == "windows" {
@@ -46,34 +48,60 @@ func TestCursorDesktopRescan(t *testing.T) {
 			t.Fatalf("rescan: %d, %v", rec.Code, err)
 		}
 		found := ""
+		cliConnected := false
 		for _, app := range result.Agents {
+			if app.ID == "grok" {
+				cliConnected = app.Name == "Grok Build CLI" && app.Wired
+			}
 			if app.ID != agent.CursorLocalID {
 				continue
 			}
 			found += app.Name
-			if app.NeedsPrivateInference != (app.Name == "Cursor") {
+			ordinary := app.Name == "Cursor" || app.Name == "Grok Build"
+			if app.NeedsPrivateInference != ordinary {
 				t.Fatalf("wrong installer state for %s", app.Name)
 			}
-			if app.Name == "Cursor" && (app.Wired || app.Models != nil || app.Launch != "" || app.Fields == nil || len(app.Fields) != 0) {
+			if ordinary && (app.Wired || app.Models != nil || app.Launch != "" || app.Fields == nil || len(app.Fields) != 0) {
 				t.Fatal("ordinary editor was offered local routing")
 			}
-			if app.Name != "Cursor" && (!app.Menu || app.Launch == "" || len(app.Fields) == 0) {
+			if !ordinary && (!app.Menu || app.Launch == "" || len(app.Fields) == 0) {
 				t.Fatal("Private Inference lost its controls")
 			}
 		}
 		if found != want {
 			t.Fatalf("desktop rows = %q, want %q", found, want)
 		}
+		if want == "Grok Build" && !cliConnected {
+			t.Fatal("connected Grok Build CLI is not shown separately from the desktop editor")
+		}
 	}
 	check("")
 	regular := install("cursor", "Cursor")
 	check("Cursor")
-	install("private", "Cursor Private Inference")
+	if err := provider.Save(provider.Provider{ID: "relay", Chat: "http://127.0.0.1:1/v1", Key: "test", Models: []string{"m1"}}); err != nil {
+		t.Fatal(err)
+	}
+	cli, err := agent.Find("grok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cli.Apply("model", "jianmu/relay/m1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(regular, []byte(`{"applicationName":"cursor","nameShort":"Cursor","displayBrand":"grok-build"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("Grok Build")
+	private := install("private", "Cursor Private Inference")
 	check("Cursor Private Inference")
 	if err := os.Remove(regular); err != nil {
 		t.Fatal(err)
 	}
 	check("Cursor Private Inference")
+	if err := os.WriteFile(private, []byte(`{"applicationName":"cursor","nameShort":"Cursor Private Inference","displayBrand":"grok-build"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("Grok Build Private Inference")
 }
 
 func TestCursorInstaller(t *testing.T) {

@@ -2538,7 +2538,7 @@ function cliTag(a) {
   // itself; one connection serves the app and the CLI
   if (c.app) {
     const v = el("span", "ag-ver ag-app", t("App {v}", { v: c.app }));
-    v.title = t("The {agent} app {v}. It reads the same settings as the CLI: connecting {agent} here connects both", { agent: a.name, v: c.app });
+    if (a.id !== "antigravity") v.title = t("The {agent} app {v}. It reads the same settings as the CLI: connecting {agent} here connects both", { agent: a.name, v: c.app });
     box.append(v);
   }
   // only the Claude Code Desktop's Code tab runs (cybercaius, young02036)

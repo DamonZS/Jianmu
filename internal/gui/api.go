@@ -3132,6 +3132,19 @@ func held(h http.Handler) http.Handler {
 	})
 }
 
+func agentDisplayName(app *agent.Agent) string {
+	kind, _, _ := strings.Cut(app.ID, "@wsl:")
+	switch kind {
+	case "grok":
+		return strings.Replace(app.Name, "Grok Build", "Grok Build CLI", 1)
+	case agent.CursorLocalID:
+		if app.Detected() {
+			return agent.CursorDesktopName()
+		}
+	}
+	return app.Name
+}
+
 func state() stateJSON {
 	s := stateJSON{Agents: []agentJSON{}, Profiles: []profileJSON{}, Catalog: catalog.Source(), Settings: settings.Shared()} // only encoded, never changed
 	// state() is asked for after nearly every click, so the rate — a
@@ -3154,7 +3167,7 @@ func state() stateJSON {
 	}
 	all := heldAgents()
 	for _, a := range agent.ClientsIn(all) {
-		s.Clients = append(s.Clients, clientJSON{ID: a.ID, Name: a.Name, Icon: a.Icon})
+		s.Clients = append(s.Clients, clientJSON{ID: a.ID, Name: agentDisplayName(a), Icon: a.Icon})
 	}
 	detected := agent.DetectedIn(all)
 	now := make(map[string]map[string]string, len(detected))
@@ -3164,7 +3177,7 @@ func state() stateJSON {
 		}
 		vals := a.Values()
 		now[a.ID] = vals
-		aj := agentJSON{ID: a.ID, Name: a.Name, Icon: a.Icon, Path: tilde(a.Path), Fields: agentFields(a, vals)}
+		aj := agentJSON{ID: a.ID, Name: agentDisplayName(a), Icon: a.Icon, Path: tilde(a.Path), Fields: agentFields(a, vals)}
 		aj.Models = agentModelCount(a, aj.Fields)
 		aj.Menu = a.ListsModels
 		aj.NoNames = a.NoNames
@@ -3236,7 +3249,7 @@ func state() stateJSON {
 	}
 	if agent.CursorEditorOnly() {
 		s.Agents = append(s.Agents, agentJSON{
-			ID: agent.CursorLocalID, Name: "Cursor", Icon: "cursor", Fields: []fieldJSON{}, NeedsPrivateInference: true,
+			ID: agent.CursorLocalID, Name: agent.CursorDesktopName(), Icon: "cursor", Fields: []fieldJSON{}, NeedsPrivateInference: true,
 		})
 	}
 	if ps, err := profile.Load(); err == nil {

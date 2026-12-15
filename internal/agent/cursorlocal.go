@@ -53,6 +53,18 @@ func CursorEditorOnly() bool {
 	return apps.editor && apps.app == ""
 }
 
+func CursorDesktopName() string {
+	apps := cursorLocalScan()
+	name := "Cursor"
+	if apps.grok {
+		name = "Grok Build"
+	}
+	if apps.app != "" {
+		name += " Private Inference"
+	}
+	return name
+}
+
 // cursorLocalApp is where the build is installed: its program, to start,
 // and "" when it isn't. A var so tests can point it elsewhere.
 var cursorLocalApp = func() string { return cursorLocalScan().app }
@@ -69,6 +81,7 @@ func cursorLocalScan() cursorApps {
 type cursorApps struct {
 	app    string
 	editor bool
+	grok   bool
 }
 
 // cursorLocalSeen caches the desktop scan for half a minute.
@@ -107,9 +120,11 @@ func cursorLocalRoots() []string {
 func findCursorLocal(roots []string, installs ...string) cursorApps {
 	var apps cursorApps
 	check := func(dir string) bool {
-		app, editor := cursorLocalAt(dir)
-		apps.app, apps.editor = app, apps.editor || editor
-		return app != ""
+		found := cursorLocalAt(dir)
+		if found.app != "" || found.editor {
+			apps = found
+		}
+		return found.app != ""
 	}
 	for _, root := range roots {
 		ents, err := os.ReadDir(root)
@@ -131,13 +146,13 @@ func findCursorLocal(roots []string, installs ...string) cursorApps {
 }
 
 // cursorLocalAt identifies the desktop edition by product.json or its AppImage name.
-func cursorLocalAt(dir string) (app string, editor bool) {
+func cursorLocalAt(dir string) cursorApps {
 	name := filepath.Base(dir)
 	if cursorLocalAppImage(name) && isFile(dir) {
-		return dir, false
+		return cursorApps{app: dir}
 	}
 	if cursorEditorAppImage.MatchString(name) && isFile(dir) {
-		return "", true
+		return cursorApps{editor: true}
 	}
 	mac := strings.HasSuffix(name, ".app")
 	res := filepath.Join(dir, "resources", "app")
@@ -147,17 +162,18 @@ func cursorLocalAt(dir string) (app string, editor bool) {
 	p := cursorLocalProduct(res)
 	short := strings.TrimSpace(p.NameShort)
 	if strings.EqualFold(short, "Cursor") {
-		return "", true
+		return cursorApps{editor: true, grok: p.DisplayBrand == "grok-build"}
 	}
 	if !strings.EqualFold(short, cursorLocalName) && !strings.EqualFold(short, grokPrivateName) {
-		return "", false
+		return cursorApps{}
 	}
+	grok := p.DisplayBrand == "grok-build" || strings.EqualFold(short, grokPrivateName)
 	if mac {
 		exe := plistExecutable(filepath.Join(dir, "Contents", "Info.plist"))
 		if exe == "" {
 			exe = p.macExe()
 		}
-		return filepath.Join(dir, "Contents", "MacOS", exe), false
+		return cursorApps{app: filepath.Join(dir, "Contents", "MacOS", exe), grok: grok}
 	}
 	exe := p.exe()
 	if runtime.GOOS == "windows" {
@@ -166,7 +182,7 @@ func cursorLocalAt(dir string) (app string, editor bool) {
 			exe = p.exe() + ".exe"
 		}
 	}
-	return filepath.Join(dir, exe), false
+	return cursorApps{app: filepath.Join(dir, exe), grok: grok}
 }
 
 var cursorEditorAppImage = lazyre.New(`(?i)^cursor-[0-9].*\.appimage$`)
@@ -185,6 +201,7 @@ func cursorLocalAppImage(name string) bool {
 type cursorProduct struct {
 	NameShort       string `json:"nameShort"`
 	ApplicationName string `json:"applicationName"`
+	DisplayBrand    string `json:"displayBrand"`
 }
 
 // exe is the program's name as product.json gives it: Cursor for cursor.
@@ -344,7 +361,7 @@ func cursorLocal() *Agent {
 			},
 		}},
 		Notice: func() string {
-			return noticeCursorLocal.say("agent", cursorLocalName, "url", gateway.URL()+"/v1", "key", agentKey(CursorLocalID))
+			return noticeCursorLocal.say("agent", CursorDesktopName(), "url", gateway.URL()+"/v1", "key", agentKey(CursorLocalID))
 		},
 	}
 }

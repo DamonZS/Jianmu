@@ -17,6 +17,8 @@ const assets = path.resolve(__dirname, "../assets");
 const options = [{ value: "gpt-5.4", label: "GPT-5.4" }, { value: "relay/m1", label: "m1", ref: "relay/m1", note: "Relay · via jianmu" }];
 const fresh = () => ({
   agents: [
+    { id: "antigravity", name: "Antigravity", icon: "antigravity-color", path: "/fixture/antigravity", menu: true, models: { listed: 1, shown: 1 }, fields: [{ key: "model", label: "model", value: "", options }] },
+    { id: "agy", name: "Antigravity CLI", icon: "antigravity-color", path: "/fixture/agy", fields: [{ key: "model", label: "model", value: "", options }] },
     { id: "codex", name: "Codex", icon: "generic", path: "/fixture/codex", fields: [{ key: "model", label: "model", value: "gpt-5.4", options }] },
     { id: "cursor", name: "Cursor", icon: "generic", path: "/fixture/cursor", fields: [{ key: "model", label: "model", value: "auto", options: [{ value: "auto", label: "Auto" }] }] },
   ],
@@ -44,7 +46,7 @@ function server(lang, posts) {
     if (url.pathname === "/api/usage/quotas") return json([]);
     if (url.pathname === "/api/groups") return json({ groups: [] });
     if (url.pathname === "/api/plugins") return json({ plugins: [] });
-    if (url.pathname === "/api/agents/cli") return json({ agents: {}, pending: false });
+    if (url.pathname === "/api/agents/cli") return json({ agents: { antigravity: { app: "2.39.0" } }, pending: false });
     if (url.pathname === "/api/providers") return json({ providers: [], presets: [], excluded: [], gateway: { running: true, window: true } });
     if (url.pathname.startsWith("/api/")) return json({});
     const file = path.join(assets, url.pathname === "/" ? "index.html" : url.pathname);
@@ -111,6 +113,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(posts, ["/api/agents/connect/codex", "/api/agents/disconnect/codex"]);
       assert.equal(await said(), w.off);
       assert.deepEqual(await tops(), top, "no click moved the page");
+      const desktop = page.locator(row("antigravity"));
+      const appVersion = desktop.locator(".ag-app");
+      assert.match(await appVersion.textContent(), /2\.39\.0/);
+      assert.equal(await appVersion.getAttribute("title"), null);
+      await desktop.locator(".ag-conn").click();
+      await desktop.locator('.ag-conn[aria-checked="true"]').waitFor();
+      assert.equal(posts.at(-1), "/api/agents/connect/antigravity");
+      assert.equal(await page.locator(`${row("agy")} .ag-conn`).getAttribute("aria-checked"), "false");
+      assert(await desktop.locator(".ag-menu").isVisible());
       assert.deepEqual(dialogs, [], "no native dialog");
       assert.deepEqual(errors, []);
     });

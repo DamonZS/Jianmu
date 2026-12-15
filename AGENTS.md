@@ -1,5 +1,11 @@
 # Notes for coding agents
 
+## Antigravity desktop on Windows
+
+Detect the desktop app (`antigravity`) via its registered executable and
+version (2.15+), even before first sign-in. `agy` is a separate CLI. The
+shared `.gemini` folder alone does not establish that the app is installed.
+
 ## Cursor desktop (2026-12-15)
 
 Use Private Inference (`cursor-local`) for local desktop routing, not the
@@ -9,6 +15,9 @@ from Cursor's local channel is labelled Grok Build Private Inference.
 When only the standard editor is installed, show Cursor with the Private
 Inference download action. Do not offer routing until the private build
 is detected; when both exist, show only the private desktop row.
+`displayBrand: grok-build` changes the desktop label even when `nameShort`
+is still Cursor. The `grok` agent is Grok Build CLI: its connected state
+does not describe the desktop model picker.
 See [agent wiring](docs/subsystems/agent-wiring.md#cursor-desktop).
 
 ## Gateway retry regression (2026-12-14)

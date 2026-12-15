@@ -136,9 +136,8 @@ var desktopApps = map[string]desktopApp{
 	// and needs no CLI. Its Windows install folder isn't known here, so on
 	// Windows only the rule that a desktop app's folder is never gone holds.
 	// Antigravity's app (antigravity.go), not Antigravity IDE
-	// (com.google.antigravity-ide). Its Windows and Linux installs aren't
-	// known here: there the file its backend writes finds it.
-	"antigravity": {id: "com.google.antigravity", names: []string{"Antigravity.app"}},
+	// (com.google.antigravity-ide). Linux uses the file its backend writes.
+	"antigravity": {id: "com.google.antigravity", names: []string{"Antigravity.app"}, win: filepath.Join("antigravity", "Antigravity.exe"), guid: "121a0be4-63bd-531e-acf8-fc3924c7e984"},
 	// MiniMax Code Desktop (3.1.10: MiniMax Code.app, com.minimax.agent.cn
 	// from filecdn.minimax.chat, com.minimax.agent from file.cdn.minimax.io;
 	// app-identity.js) runs the mcode runtime on ~/.minimax/config.yaml, as
