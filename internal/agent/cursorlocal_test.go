@@ -33,16 +33,16 @@ func TestCursorLocal(t *testing.T) {
 		}
 	}
 	app("Cursor.app", "Cursor", "Cursor")
-	if got := findCursorLocal([]string{root, filepath.Join(root, "none")}); got != "" {
-		t.Fatalf("a regular Cursor found as it: %q", got)
+	if got := findCursorLocal([]string{root, filepath.Join(root, "none")}); got.app != "" || !got.editor {
+		t.Fatalf("ordinary Cursor bundle: %+v", got)
 	}
 	app("Cursor Private Inference.app", "Cursor Private Inference", "Cursor PI")
 	want := filepath.Join(root, "Cursor Private Inference.app", "Contents", "MacOS", "Cursor PI")
-	if got := findCursorLocal([]string{root}); got != want {
+	if got := findCursorLocal([]string{root}).app; got != want {
 		t.Fatalf("found %q, want %q", got, want)
 	}
 	os.Remove(filepath.Join(root, "Cursor Private Inference.app", "Contents", "Info.plist"))
-	if got := findCursorLocal([]string{root}); filepath.Base(got) != "Cursor" || !strings.Contains(got, "Private Inference.app") {
+	if got := findCursorLocal([]string{root}).app; filepath.Base(got) != "Cursor" || !strings.Contains(got, "Private Inference.app") {
 		t.Fatalf("without an Info.plist: %q", got)
 	}
 
@@ -229,25 +229,25 @@ func TestCursorLocalFoundWhereInstalled(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(res, "product.json"), []byte(`{"nameShort":"Cursor Private Inference","nameLong":"Cursor Private Inference","applicationName":"cursor","dataFolderName":".cursor","win32DirName":"cursor"}`), 0o644)
 	os.WriteFile(filepath.Join(elsewhere, "Cursor Private Inference.exe"), nil, 0o755)
-	if got := findCursorLocal([]string{root}); got != "" {
+	if got := findCursorLocal([]string{root}).app; got != "" {
 		t.Fatalf("found %q with nothing in the apps folder", got)
 	}
-	if got := findCursorLocal([]string{root}, filepath.Join(root, "gone"), elsewhere); filepath.Dir(got) != elsewhere {
+	if got := findCursorLocal([]string{root}, filepath.Join(root, "gone"), elsewhere).app; filepath.Dir(got) != elsewhere {
 		t.Fatalf("installed in a folder of the user's: found %q, want a program in %q", got, elsewhere)
 	}
 	writeAt(t, filepath.Join(res, "product.json"), `{"nameShort":"Grok Build Private Inference","applicationName":"cursor"}`)
 	writeAt(t, filepath.Join(elsewhere, "Grok Build Private Inference.exe"), "")
-	if got := findCursorLocal(nil, elsewhere); filepath.Dir(got) != elsewhere {
+	if got := findCursorLocal(nil, elsewhere).app; filepath.Dir(got) != elsewhere {
 		t.Fatalf("Private Inference 3.34.23 not found in %q: %q", elsewhere, got)
 	}
 
 	os.WriteFile(filepath.Join(root, "Cursor-3.24.9-x86_64.AppImage"), nil, 0o755)
-	if got := findCursorLocal([]string{root}); got != "" {
-		t.Fatalf("regular Cursor's AppImage found as it: %q", got)
+	if got := findCursorLocal([]string{root}); got.app != "" || !got.editor {
+		t.Fatalf("ordinary Cursor AppImage: %+v", got)
 	}
 	img := filepath.Join(root, "Cursor_Private_Inference-3.24.9-x86_64.AppImage")
 	os.WriteFile(img, nil, 0o755)
-	if got := findCursorLocal([]string{root}); got != img {
+	if got := findCursorLocal([]string{root}).app; got != img {
 		t.Fatalf("its AppImage: found %q, want %q", got, img)
 	}
 }

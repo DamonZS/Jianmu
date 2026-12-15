@@ -47,23 +47,35 @@ const cursorLocalName = "Cursor Private Inference"
 
 const grokPrivateName = "Grok Build Private Inference"
 
+// CursorEditorOnly reports whether the standard editor is installed without Private Inference.
+func CursorEditorOnly() bool {
+	apps := cursorLocalScan()
+	return apps.editor && apps.app == ""
+}
+
 // cursorLocalApp is where the build is installed: its program, to start,
 // and "" when it isn't. A var so tests can point it elsewhere.
-var cursorLocalApp = func() string {
+var cursorLocalApp = func() string { return cursorLocalScan().app }
+
+func cursorLocalScan() cursorApps {
 	cursorLocalSeen.Lock()
 	defer cursorLocalSeen.Unlock()
 	if time.Since(cursorLocalSeen.at) > 30*time.Second {
-		cursorLocalSeen.app, cursorLocalSeen.at = findCursorLocal(cursorLocalRoots(), cursorLocalInstalls()...), time.Now()
+		cursorLocalSeen.apps, cursorLocalSeen.at = findCursorLocal(cursorLocalRoots(), cursorLocalInstalls()...), time.Now()
 	}
-	return cursorLocalSeen.app
+	return cursorLocalSeen.apps
 }
 
-// cursorLocalSeen is where the build was last found, looked for again
-// after half a minute: the apps folder is read every time the agents are.
+type cursorApps struct {
+	app    string
+	editor bool
+}
+
+// cursorLocalSeen caches the desktop scan for half a minute.
 var cursorLocalSeen struct {
 	sync.Mutex
-	app string
-	at  time.Time
+	apps cursorApps
+	at   time.Time
 }
 
 // cursorLocalRoots are the folders apps are installed in on this system.
@@ -90,62 +102,74 @@ func cursorLocalRoots() []string {
 		filepath.Join(home, ".local", "bin"), filepath.Join(home, "bin"), appdir.Downloads(), filepath.Join(home, "Downloads"), home)
 }
 
-// findCursorLocal is the program of the Cursor Private Inference among the
-// apps in roots, else the first of installs (folders it was installed in,
-// as Windows' list of installed programs gives them, which may be any
-// folder the user picked in its installer).
-func findCursorLocal(roots []string, installs ...string) string {
+// findCursorLocal checks the apps in roots, then the directories from the
+// installer. Once Private Inference is found, the editor cannot be alone.
+func findCursorLocal(roots []string, installs ...string) cursorApps {
+	var apps cursorApps
+	check := func(dir string) bool {
+		app, editor := cursorLocalAt(dir)
+		apps.app, apps.editor = app, apps.editor || editor
+		return app != ""
+	}
 	for _, root := range roots {
 		ents, err := os.ReadDir(root)
 		if err != nil {
 			continue
 		}
 		for _, e := range ents {
-			if exe := cursorLocalAt(filepath.Join(root, e.Name())); exe != "" {
-				return exe
+			if check(filepath.Join(root, e.Name())) {
+				return apps
 			}
 		}
 	}
 	for _, dir := range installs {
-		if exe := cursorLocalAt(dir); exe != "" {
-			return exe
+		if check(dir) {
+			return apps
 		}
 	}
-	return ""
+	return apps
 }
 
-// cursorLocalAt is the program of the build installed at dir, "" when dir
-// isn't it: one whose product.json names it, a Mac's bundle by its
-// Info.plist's CFBundleExecutable, else by the applicationName product.json
-// gives (cursor, Cursor.exe); or its AppImage on Linux, by the name it is
-// downloaded under.
-func cursorLocalAt(dir string) string {
+// cursorLocalAt identifies the desktop edition by product.json or its AppImage name.
+func cursorLocalAt(dir string) (app string, editor bool) {
 	name := filepath.Base(dir)
-	if strings.HasSuffix(name, ".app") {
-		res := filepath.Join(dir, "Contents", "Resources", "app")
-		if p, ok := cursorLocalProduct(res); ok {
-			if exe := plistExecutable(filepath.Join(dir, "Contents", "Info.plist")); exe != "" {
-				return filepath.Join(dir, "Contents", "MacOS", exe)
-			}
-			return filepath.Join(dir, "Contents", "MacOS", p.macExe())
-		}
-		return ""
-	}
 	if cursorLocalAppImage(name) && isFile(dir) {
-		return dir
+		return dir, false
 	}
-	if p, ok := cursorLocalProduct(filepath.Join(dir, "resources", "app")); ok {
-		exe := p.exe()
-		if runtime.GOOS == "windows" {
-			exe = p.NameShort + ".exe"
-			if !isFile(filepath.Join(dir, exe)) {
-				exe = p.exe() + ".exe"
-			}
+	if cursorEditorAppImage.MatchString(name) && isFile(dir) {
+		return "", true
+	}
+	mac := strings.HasSuffix(name, ".app")
+	res := filepath.Join(dir, "resources", "app")
+	if mac {
+		res = filepath.Join(dir, "Contents", "Resources", "app")
+	}
+	p := cursorLocalProduct(res)
+	short := strings.TrimSpace(p.NameShort)
+	if strings.EqualFold(short, "Cursor") {
+		return "", true
+	}
+	if !strings.EqualFold(short, cursorLocalName) && !strings.EqualFold(short, grokPrivateName) {
+		return "", false
+	}
+	if mac {
+		exe := plistExecutable(filepath.Join(dir, "Contents", "Info.plist"))
+		if exe == "" {
+			exe = p.macExe()
 		}
-		return filepath.Join(dir, exe)
+		return filepath.Join(dir, "Contents", "MacOS", exe), false
 	}
-	return ""
+	exe := p.exe()
+	if runtime.GOOS == "windows" {
+		exe = p.NameShort + ".exe"
+		if !isFile(filepath.Join(dir, exe)) {
+			exe = p.exe() + ".exe"
+		}
+	}
+	return filepath.Join(dir, exe), false
 }
+
+var cursorEditorAppImage = lazyre.New(`(?i)^cursor-[0-9].*\.appimage$`)
 
 // cursorLocalAppImage says a file's name is the build's AppImage as it is
 // downloaded (Cursor_Private_Inference-3.24.9-x86_64.AppImage), which
@@ -184,16 +208,13 @@ func (p cursorProduct) macExe() string {
 	return strings.ToUpper(n[:1]) + n[1:]
 }
 
-// cursorLocalProduct reads the product.json in an app's resources, which
-// is the build's when it names it.
-func cursorLocalProduct(res string) (cursorProduct, bool) {
+func cursorLocalProduct(res string) cursorProduct {
 	var p cursorProduct
 	b, err := os.ReadFile(filepath.Join(res, "product.json"))
 	if err != nil || json.Unmarshal(b, &p) != nil {
-		return p, false
+		return cursorProduct{}
 	}
-	short := strings.TrimSpace(p.NameShort)
-	return p, strings.EqualFold(short, cursorLocalName) || strings.EqualFold(short, grokPrivateName)
+	return p
 }
 
 var plistExeRe = lazyre.New(`<key>CFBundleExecutable</key>\s*<string>([^<]+)</string>`)

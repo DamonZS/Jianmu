@@ -11,9 +11,8 @@ import (
 )
 
 // cursorLocalInstalls are the folders Windows' list of installed programs
-// says Cursor Private Inference is in ("Cursor Private Inference (User)"):
-// its installer takes any folder the user picks, not only
-// %LOCALAPPDATA%\Programs\cursor (#1254).
+// says either Cursor desktop edition is in. The installer takes any folder
+// the user picks, not only %LOCALAPPDATA%\Programs\cursor (#1254).
 func cursorLocalInstalls() []string {
 	if proc.Isolated() {
 		return nil
@@ -57,5 +56,9 @@ func cursorLocalInstalls() []string {
 
 func cursorLocalInstallName(display string) bool {
 	name := strings.ToLower(display)
+	switch name {
+	case "cursor", "cursor (user)", "cursor (system)":
+		return true
+	}
 	return strings.HasPrefix(name, strings.ToLower(cursorLocalName)) || strings.HasPrefix(name, strings.ToLower(grokPrivateName))
 }

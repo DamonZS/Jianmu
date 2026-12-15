@@ -31,13 +31,19 @@ const state = {
   profiles: [],
 };
 
-function server(lang, copies, asked = []) {
-  let cur = state;
+function server(lang, copies, asked = [], initial = state, web = true) {
+  let cur = initial;
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
-    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:true};` });
+    if (url.hostname === "downloads.cursor.com") return route.fulfill({ status: 204 });
+    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:${web}};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return route.fulfill({ json: { ...cur, settings: { lang, theme: "light" } } });
+    if (url.pathname === "/api/agents/installer/cursor-local") {
+      asked.push(req.method());
+      if (asked.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      return route.fulfill({ json: { url: "https://downloads.cursor.com/local-mode/build/win32/x64/setup.exe" } });
+    }
     if (url.pathname === "/api/agents/disconnect/cursor-local") {
       asked.push(url.pathname);
       cur = state;
@@ -69,6 +75,37 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       if (errors.length) console.log(errors);
       await browser.close();
     });
+    for (const [lang, mode] of [["zh", "window"], ["en", "window"], ["zh-TW", "window"], ["ja", "window"], ["de", "window"], ["zh", "panel"]]) {
+      await t.test(`${lang} ${mode}: ordinary Cursor offers a download, not a connection`, async () => {
+        const page = await browser.newPage({ viewport: { width: lang === "zh" ? 656 : 420, height: 600 } });
+        page.setDefaultTimeout(5000);
+        page.on("pageerror", (err) => errors.push(err.message));
+        const asked = [];
+        const editor = { id: "cursor-local", name: "Cursor", icon: "cursor", path: "", fields: [], needsPrivateInference: true };
+        const agents = [agent("codex", "Codex"), editor];
+        const web = lang !== "zh";
+        await page.route("**/*", server(lang, [], asked, { agents, profiles: [] }, web));
+        await page.goto("http://jianmu.test/" + (mode === "panel" ? "?mode=panel" : ""));
+        const desktop = page.locator(row);
+        const download = desktop.locator(".ag-add");
+        await download.waitFor();
+        assert.equal(await desktop.locator(".name").textContent(), "Cursor");
+        assert.equal(await desktop.locator(".ag-conn, .ag-menu, .launch").count(), 0);
+        assert.deepEqual(asked, []);
+        assert(await desktop.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+        if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `cursor-regular-${engine}-${lang}-${mode}.png`) });
+        await download.click();
+        await page.locator("#status.err").waitFor();
+        assert(await download.isEnabled());
+        const url = "https://downloads.cursor.com/local-mode/build/win32/x64/setup.exe";
+        const request = page.waitForRequest(web ? url : "**/api/open");
+        await download.click();
+        const opened = await request;
+        if (!web) assert.equal(opened.postDataJSON().url, url);
+        assert.deepEqual(asked, ["POST", "POST"]);
+        await page.close();
+      });
+    }
     const W = { en: { conn: "Connect Cursor Private Inference to jianmu", said: "Cursor Private Inference is connected to jianmu" }, zh: { conn: "将 Cursor Private Inference 接入 jianmu", said: "Cursor Private Inference 已接入 jianmu" } };
     for (const lang of ["en", "zh"]) {
       await t.test(lang + ": the switch connects it, no command to run", async () => {
@@ -104,7 +141,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.locator("#status:empty").waitFor({ state: "attached", timeout: 20000 });
           await desktop.screenshot({ path: path.join(process.env.SHOTS, `cursor-local-${engine}-${lang}.png`), animations: "disabled" });
         }
-        await details.locator(".ag-foot .red").click();
+        const disconnect = details.locator(".ag-foot .red");
+        await details.evaluate((box) => Promise.all(box.getAnimations().map((animation) => animation.finished)));
+        if (await disconnect.evaluate((button) => button.getBoundingClientRect().bottom > innerHeight)) {
+          await page.mouse.move(viewport.width / 2, viewport.height / 2);
+          await page.mouse.wheel(0, viewport.height);
+        }
+        await disconnect.click();
         await page.locator(".disconnect-ask .bar .danger-fill").click();
         await desktop.locator('.ag-conn[aria-checked="false"]').waitFor({ state: "attached" });
         assert.deepEqual(asked, ["/api/agents/connect/cursor-local", "/api/agents/disconnect/cursor-local"]);

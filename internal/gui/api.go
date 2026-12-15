@@ -197,6 +197,8 @@ type agentJSON struct {
 	Icon   string      `json:"icon"`
 	Path   string      `json:"path"`
 	Fields []fieldJSON `json:"fields"`
+
+	NeedsPrivateInference bool `json:"needsPrivateInference,omitempty"`
 	// Drift: its config no longer does what jianmu set, and how to set it again
 	Drift *agent.Drift `json:"drift,omitempty"`
 	// Wired: jianmu is in its config, which its menu's Disconnect takes out
@@ -1481,6 +1483,18 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		}
 		var how *agent.Connection
 		switch r.PathValue("action") {
+		case "installer":
+			if a.ID != agent.CursorLocalID {
+				http.NotFound(rw, r)
+				return
+			}
+			link, err := cursorInstaller(r.Context(), runtime.GOOS, runtime.GOARCH)
+			if err != nil {
+				fail(rw, err)
+				return
+			}
+			writeJSON(rw, map[string]string{"url": link})
+			return
 		case "reapply":
 			err = a.Reapply()
 		case "keep":
@@ -3219,6 +3233,11 @@ func state() stateJSON {
 			aj.Native = &native
 		}
 		s.Agents = append(s.Agents, aj)
+	}
+	if agent.CursorEditorOnly() {
+		s.Agents = append(s.Agents, agentJSON{
+			ID: agent.CursorLocalID, Name: "Cursor", Icon: "cursor", Fields: []fieldJSON{}, NeedsPrivateInference: true,
+		})
 	}
 	if ps, err := profile.Load(); err == nil {
 		for _, n := range profile.Names(ps) {

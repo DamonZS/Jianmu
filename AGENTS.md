@@ -6,6 +6,9 @@ Use Private Inference (`cursor-local`) for local desktop routing, not the
 standard editor's public base URL override. Keep `cursor` for the CLI and
 the retired Cursor subscription in its plugin. The Windows 3.34.23 installer
 from Cursor's local channel is labelled Grok Build Private Inference.
+When only the standard editor is installed, show Cursor with the Private
+Inference download action. Do not offer routing until the private build
+is detected; when both exist, show only the private desktop row.
 See [agent wiring](docs/subsystems/agent-wiring.md#cursor-desktop).
 
 ## Gateway retry regression (2026-12-14)

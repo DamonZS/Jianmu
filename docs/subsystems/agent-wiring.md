@@ -49,14 +49,21 @@ something else shows up as drift.
 For a local gateway use **Cursor Private Inference** (`cursor-local`), not the
 standard editor or Cursor CLI (`cursor`). The Windows installer may be named
 **Grok Build Private Inference**. [Detection](../../internal/agent/cursorlocal.go)
-checks the installed product, not the shared `~/.cursor` folder. Refresh Agents
-after installation, turn on the switch, select models or routing groups and
+checks the installed product, not the shared `~/.cursor` folder. With only
+the standard editor installed, Agents shows **Cursor** with a download
+button instead of a switch. Only clicking it queries the [official local-mode
+channel](../../internal/gui/cursor_installer.go) and opens the installer URL
+in the browser. Jianmu does not run the installer. With both editions installed
+only Private Inference appears; with neither there is no desktop row.
+
+Refresh Agents after installation, turn on the switch, select models or routing groups and
 quit and reopen the desktop app. Leave its own gateway overrides empty to use
 the environment. Select `group/<id>` for rules matching `agents=cursor-local`.
 On Windows the first connection saves the two previous user environment
 values in Jianmu's stash; disconnect restores them, removing only variables
 that were absent before the connection.
-See `TestCursorLocalFoundWhereInstalled` and `TestCursorLocalRoutesByAgent`.
+See `TestCursorDesktopRescan`, `TestCursorInstaller`, `TestCursorLocalFoundWhereInstalled`
+and `TestCursorLocalRoutesByAgent`.
 
 ## Runtime path
 

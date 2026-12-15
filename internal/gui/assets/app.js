@@ -658,6 +658,28 @@ function renderAgents() {
       back.onclick = (e) => { e.stopPropagation(); setAgentHidden(a, false); };
       who.append(back);
     }
+    if (a.needsPrivateInference) {
+      row.onclick = null;
+      row.removeAttribute("aria-expanded");
+      row.classList.add("conn");
+      if (mode !== "panel") {
+        who.classList.add("with-models");
+        who.append(el("div", "ag-st why", t("Local routing requires Private Inference")));
+      }
+      const get = el("button", "ag-add", t("Download Private Inference"));
+      get.onclick = async () => {
+        get.disabled = true;
+        saving(get, t("Checking…"));
+        try {
+          const { url } = await api("agents/installer/cursor-local", {});
+          if (web) location.href = url;
+          else await api("open", { url });
+        } catch (err) { statusErr(err); }
+        finally { doneSaving(get); get.disabled = false; }
+      };
+      row.append(agentHandle(a, row, inFold), who, get);
+      return row;
+    }
     // its CLI uninstalled (#2177, #2173): only that it is gone, and the
     // switch of one still connected
     if (a.cliMissing) {
@@ -2893,7 +2915,7 @@ function arrangeAgents() {
   const guiding = !anyUsed && !!guideShown();
   // what is set on it alone decides where one not hidden goes: pinned in view
   // by hand, one cleared stayed up among the set ones with nothing to say why
-  const inView = (a) => !guiding && !hidden.has(a.id) && (!anyUsed || agentUsed(a));
+  const inView = (a) => !hidden.has(a.id) && (a.needsPrivateInference || !guiding && (!anyUsed || agentUsed(a)));
   return { all, shown: all.filter(inView), folded: all.filter((a) => !inView(a)) };
 }
 

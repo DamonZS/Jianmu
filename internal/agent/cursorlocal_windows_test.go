@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"maps"
+	"path/filepath"
 	"testing"
 
 	"golang.org/x/sys/windows/registry"
@@ -12,12 +13,24 @@ func TestCursorLocalWindowsInstaller(t *testing.T) {
 	for name, want := range map[string]bool{
 		"Cursor Private Inference (User)":     true,
 		"Grok Build Private Inference (User)": true,
-		"Cursor (User)":                       false,
+		"Cursor (User)":                       true,
+		"Cursor":                              true,
+		"Cursor (System)":                     true,
+		"Cursor CLI":                          false,
 		"Grok Build":                          false,
 	} {
 		if cursorLocalInstallName(name) != want {
 			t.Errorf("unexpected detection for %q", name)
 		}
+	}
+	if dirs := cursorLocalInstalls(); len(dirs) != 0 {
+		t.Fatalf("isolated scan returned Windows installs: %q", dirs)
+	}
+	dir := filepath.Join(t.TempDir(), "user-picked", "cursor")
+	writeAt(t, filepath.Join(dir, "resources", "app", "product.json"), `{"nameShort":"Cursor","applicationName":"cursor"}`)
+	writeAt(t, filepath.Join(dir, "Cursor.exe"), "")
+	if got := findCursorLocal([]string{t.TempDir()}, dir); got.app != "" || !got.editor {
+		t.Fatalf("ordinary Cursor in a user-picked install directory: %+v", got)
 	}
 }
 
