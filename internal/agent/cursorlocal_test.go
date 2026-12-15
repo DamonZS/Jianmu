@@ -235,6 +235,11 @@ func TestCursorLocalFoundWhereInstalled(t *testing.T) {
 	if got := findCursorLocal([]string{root}, filepath.Join(root, "gone"), elsewhere); filepath.Dir(got) != elsewhere {
 		t.Fatalf("installed in a folder of the user's: found %q, want a program in %q", got, elsewhere)
 	}
+	writeAt(t, filepath.Join(res, "product.json"), `{"nameShort":"Grok Build Private Inference","applicationName":"cursor"}`)
+	writeAt(t, filepath.Join(elsewhere, "Grok Build Private Inference.exe"), "")
+	if got := findCursorLocal(nil, elsewhere); filepath.Dir(got) != elsewhere {
+		t.Fatalf("Private Inference 3.34.23 not found in %q: %q", elsewhere, got)
+	}
 
 	os.WriteFile(filepath.Join(root, "Cursor-3.24.9-x86_64.AppImage"), nil, 0o755)
 	if got := findCursorLocal([]string{root}); got != "" {

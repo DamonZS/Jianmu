@@ -45,6 +45,8 @@ const CursorLocalID = "cursor-local"
 // cursorLocalName is product.json's nameShort for the build.
 const cursorLocalName = "Cursor Private Inference"
 
+const grokPrivateName = "Grok Build Private Inference"
+
 // cursorLocalApp is where the build is installed: its program, to start,
 // and "" when it isn't. A var so tests can point it elsewhere.
 var cursorLocalApp = func() string {
@@ -190,7 +192,8 @@ func cursorLocalProduct(res string) (cursorProduct, bool) {
 	if err != nil || json.Unmarshal(b, &p) != nil {
 		return p, false
 	}
-	return p, strings.EqualFold(strings.TrimSpace(p.NameShort), cursorLocalName)
+	short := strings.TrimSpace(p.NameShort)
+	return p, strings.EqualFold(short, cursorLocalName) || strings.EqualFold(short, grokPrivateName)
 }
 
 var plistExeRe = lazyre.New(`<key>CFBundleExecutable</key>\s*<string>([^<]+)</string>`)

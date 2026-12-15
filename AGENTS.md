@@ -1,5 +1,13 @@
 # Notes for coding agents
 
+## Cursor desktop (2026-12-15)
+
+Use Private Inference (`cursor-local`) for local desktop routing, not the
+standard editor's public base URL override. Keep `cursor` for the CLI and
+the retired Cursor subscription in its plugin. The Windows 3.34.23 installer
+from Cursor's local channel is labelled Grok Build Private Inference.
+See [agent wiring](docs/subsystems/agent-wiring.md#cursor-desktop).
+
 ## Gateway retry regression (2026-12-14)
 
 Release run `49131864894` exposed Go's `readfrom → write` wrapping on Linux.

@@ -22,6 +22,7 @@ const agent = (id, name) => ({
 const NOTICE = "Cursor Private Inference reads jianmu's gateway from CURSOR_LOCAL_AGENT_BASE_URL and CURSOR_LOCAL_AGENT_API_KEY, now set for your user: quit it and open it again.";
 const cursorLocal = (on) => ({
   id: "cursor-local", name: "Cursor Private Inference", icon: "cursor", path: "", launch: LAUNCH, wired: on,
+  menu: true, noNames: true, models: { shown: 8, listed: 8, by: [{ name: "Routing groups", n: 1 }, { name: "Relay", n: 7 }] },
   fields: [{ key: "provider", label: "provider", value: on ? "jianmu" : "", options: [{ value: "jianmu", label: "jianmu", icon: "jianmu" }] }],
 });
 const state = {
@@ -37,6 +38,11 @@ function server(lang, copies, asked = []) {
     if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:true};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return route.fulfill({ json: { ...cur, settings: { lang, theme: "light" } } });
+    if (url.pathname === "/api/agents/disconnect/cursor-local") {
+      asked.push(url.pathname);
+      cur = state;
+      return route.fulfill({ json: { ...cur, settings: { lang, theme: "light" } } });
+    }
     if (url.pathname.startsWith("/api/agents/connect/")) {
       asked.push(url.pathname);
       cur = { ...cur, agents: cur.agents.map((a) => (a.id === "cursor-local" ? cursorLocal(true) : a)) };
@@ -67,7 +73,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     for (const lang of ["en", "zh"]) {
       await t.test(lang + ": the switch connects it, no command to run", async () => {
         const copies = [], asked = [];
-        const page = await (await browser.newContext({ viewport: { width: 1100, height: 900 } })).newPage();
+        const viewport = lang === "zh" ? { width: 656, height: 594 } : { width: 1100, height: 900 };
+        const page = await (await browser.newContext({ viewport })).newPage();
         page.setDefaultTimeout(5000);
         page.setDefaultNavigationTimeout(60000);
         page.on("pageerror", (e) => errors.push(e.message));
@@ -86,6 +93,21 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const said = await page.locator("#status").textContent();
         assert(said.includes(W[lang].said) && said.includes("quit it and open it again"), said);
         assert.deepEqual(copies, [], "nothing copied");
+        const desktop = page.locator(row);
+        assert.match(await desktop.locator(".ag-menu .v").textContent(), /8/);
+        await desktop.locator(".ag-link").click();
+        const details = desktop.locator(".ag-exp");
+        await details.locator(".ag-chips .ag-quiet").waitFor();
+        assert.equal(await details.locator(".ag-chip").count(), 2);
+        assert.match(await details.locator(".ag-chips").textContent(), /Relay/);
+        if (process.env.SHOTS) {
+          await page.locator("#status:empty").waitFor({ state: "attached", timeout: 20000 });
+          await desktop.screenshot({ path: path.join(process.env.SHOTS, `cursor-local-${engine}-${lang}.png`), animations: "disabled" });
+        }
+        await details.locator(".ag-foot .red").click();
+        await page.locator(".disconnect-ask .bar .danger-fill").click();
+        await desktop.locator('.ag-conn[aria-checked="false"]').waitFor({ state: "attached" });
+        assert.deepEqual(asked, ["/api/agents/connect/cursor-local", "/api/agents/disconnect/cursor-local"]);
       });
     }
 

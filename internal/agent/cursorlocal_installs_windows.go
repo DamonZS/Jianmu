@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/DamonZS/Jianmu/internal/proc"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -14,6 +15,9 @@ import (
 // its installer takes any folder the user picks, not only
 // %LOCALAPPDATA%\Programs\cursor (#1254).
 func cursorLocalInstalls() []string {
+	if proc.Isolated() {
+		return nil
+	}
 	var dirs []string
 	for _, hive := range []registry.Key{registry.CURRENT_USER, registry.LOCAL_MACHINE} {
 		for _, root := range []string{`Software\Microsoft\Windows\CurrentVersion\Uninstall`, `Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`} {
@@ -28,7 +32,7 @@ func cursorLocalInstalls() []string {
 					continue
 				}
 				display, _, _ := entry.GetStringValue("DisplayName")
-				if strings.HasPrefix(strings.ToLower(display), strings.ToLower(cursorLocalName)) {
+				if cursorLocalInstallName(display) {
 					dir, _, _ := entry.GetStringValue("InstallLocation")
 					if dir == "" {
 						icon, _, _ := entry.GetStringValue("DisplayIcon")
@@ -49,4 +53,9 @@ func cursorLocalInstalls() []string {
 		}
 	}
 	return dirs
+}
+
+func cursorLocalInstallName(display string) bool {
+	name := strings.ToLower(display)
+	return strings.HasPrefix(name, strings.ToLower(cursorLocalName)) || strings.HasPrefix(name, strings.ToLower(grokPrivateName))
 }
