@@ -233,7 +233,7 @@ func TestDPoPProofClaimsAndAuth(t *testing.T) {
 			if r.Header.Get("Authorization") != "DPoP acc1" {
 				t.Errorf("me authorization %q", r.Header.Get("Authorization"))
 			}
-			writeJSON(w, 200, `{"success":true,"data":{"id":7,"name":"tester","device_id":"dev-7"}}`)
+			writeJSON(w, 200, `{"success":true,"data":{"id":7,"name":"tester","device_id":"dev-7","balance":{"wallet":"¥90.00","wallet_low":true,"plan":"¥200.00","plan_low":false}}}`)
 		default:
 			writeJSON(w, 404, `{"success":false}`)
 		}
@@ -245,8 +245,12 @@ func TestDPoPProofClaimsAndAuth(t *testing.T) {
 	if err := s.ack(context.Background(), "imp 1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.me(context.Background()); err != nil {
+	profile, err := s.me(context.Background())
+	if err != nil {
 		t.Fatal(err)
+	}
+	if profile.Balance == nil || *profile.Balance != (Balance{Wallet: "¥90.00", WalletLow: true, Plan: "¥200.00"}) {
+		t.Fatalf("unexpected balance: %+v", profile.Balance)
 	}
 
 	mu.Lock()

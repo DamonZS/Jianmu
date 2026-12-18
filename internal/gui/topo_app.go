@@ -30,6 +30,8 @@ type topoDesktop struct {
 	notice        string
 	unread        bool
 	refreshed     time.Time
+	profile       topo.Profile
+	profileAt     time.Time
 	authURL       string
 	cancel        context.CancelFunc
 	imports       []string
@@ -46,24 +48,36 @@ func (h *host) topoStatus() topoStatus {
 	account := topo.Current()
 	desktop := &h.topoState
 	desktop.mu.Lock()
+	if account.ID != 0 && (desktop.profile.DeviceID != account.DeviceID || time.Since(desktop.profileAt) >= 10*time.Second) {
+		desktop.mu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		profile, err := topo.Me(ctx)
+		cancel()
+		account = topo.Current()
+		desktop.mu.Lock()
+		if err == nil && account.DeviceID == profile.DeviceID {
+			desktop.profile, desktop.profileAt = profile, time.Now()
+		}
+	}
 	defer desktop.mu.Unlock()
 	if account.ID != 0 && time.Since(desktop.refreshed) > 5*time.Minute {
 		desktop.refreshed = time.Now()
 		go desktop.refresh(false)
 	}
-	return topoStatus{ID: account.ID, Name: account.Name, Unread: account.ID != 0 && desktop.unread, Notice: desktop.notice}
+	status := topoStatus{ID: account.ID, Name: account.Name, Unread: account.ID != 0 && desktop.unread, Notice: desktop.notice}
+	if account.ID != 0 && desktop.profile.DeviceID == account.DeviceID && time.Since(desktop.profileAt) < time.Minute {
+		status.Balance = desktop.profile.Balance
+	}
+	return status
 }
 
 func (desktop *topoDesktop) refresh(read bool) {
-	if topo.Current().ID == 0 {
+	account := topo.Current()
+	if account.ID == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	account, err := topo.Me(ctx)
-	if err != nil {
-		return
-	}
 	request, _ := http.NewRequestWithContext(ctx, http.MethodGet, topoOrigin+"/api/status", nil)
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
@@ -110,6 +124,7 @@ func (h *host) topoOpen(page string) error {
 			desktop.cancel()
 		}
 		desktop.imports = nil
+		desktop.profile = topo.Profile{}
 		desktop.unread = false
 		desktop.refreshed = time.Time{}
 		desktop.mu.Unlock()

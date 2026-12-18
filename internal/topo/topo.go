@@ -34,6 +34,18 @@ type Account struct {
 	DeviceID string `json:"device_id"`
 }
 
+type Balance struct {
+	Wallet    string `json:"wallet"`
+	WalletLow bool   `json:"wallet_low"`
+	Plan      string `json:"plan"`
+	PlanLow   bool   `json:"plan_low"`
+}
+
+type Profile struct {
+	Account
+	Balance *Balance `json:"balance,omitempty"`
+}
+
 type Grant struct {
 	DeviceID string `json:"device_id"`
 	ID       string `json:"id"`
@@ -160,7 +172,7 @@ func Poll(ctx context.Context) (Account, error) {
 	return sharedClient().poll(ctx)
 }
 
-func Me(ctx context.Context) (Account, error) {
+func Me(ctx context.Context) (Profile, error) {
 	return sharedClient().me(ctx)
 }
 
@@ -292,20 +304,23 @@ func (s *sdk) poll(ctx context.Context) (Account, error) {
 	}
 }
 
-func (s *sdk) me(ctx context.Context) (Account, error) {
-	var account Account
-	if err := s.authedCall(ctx, http.MethodGet, "/me", nil, &account); err != nil {
-		return Account{}, err
+func (s *sdk) me(ctx context.Context) (Profile, error) {
+	var profile Profile
+	if err := s.authedCall(ctx, http.MethodGet, "/me", nil, &profile); err != nil {
+		return Profile{}, err
 	}
 	s.mu.Lock()
-	s.mergeAccountLocked(account)
-	account = s.state.Account
-	s.mu.Unlock()
-	err := s.persist()
-	if err != nil {
-		return Account{}, err
+	previous := s.state.Account
+	if previous.ID != profile.ID || previous.DeviceID != profile.DeviceID {
+		s.mu.Unlock()
+		return Profile{}, errNotSignedIn
 	}
-	return account, nil
+	s.mergeAccountLocked(profile.Account)
+	s.mu.Unlock()
+	if previous != profile.Account {
+		return profile, s.persist()
+	}
+	return profile, nil
 }
 
 func (s *sdk) current() Account {

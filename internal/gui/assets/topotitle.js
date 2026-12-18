@@ -1,7 +1,7 @@
 // The toporeduce account beside the window's name.
 (function () {
-  const box = $("#topo"), login = $("#topoLogin"), user = $("#topoUser"), bell = $("#topoBell"), dot = $("#topoDot");
-  if (!box || web || mode !== "window") return;
+  const box = $("#topo"), login = $("#topoLogin"), user = $("#topoUser"), bell = $("#topoBell"), dot = $("#topoDot"), balance = $("#topoBalance");
+  if (!box || !balance || web || mode !== "window") return;
 
   if (window.bootPrefs?.topoCaption) {
     const caption = $("#topoCaption");
@@ -27,6 +27,21 @@
 
   let state = null, seenNotice = "", busy = false, tick = 0;
 
+  function showBalance(bal) {
+    const parts = [];
+    if (bal && typeof bal === "object") {
+      for (const [key, low, label] of [["wallet", "wallet_low", "Balance"], ["plan", "plan_low", "Plan"]]) {
+        if (typeof bal[key] !== "string" || !bal[key]) continue;
+        const part = el("span", "tb-" + key + (bal[low] ? " low" : ""), bal[key]);
+        part.title = t(label);
+        part.dataset.label = part.title;
+        parts.push(part);
+      }
+    }
+    balance.replaceChildren(...parts);
+    balance.hidden = !parts.length;
+  }
+
   function apply(next) {
     if (!next || typeof next !== "object" || !("id" in next)) return;
     state = next;
@@ -45,6 +60,7 @@
       user.title = name;
       user.setAttribute("aria-label", t("Account") + ": " + name);
     }
+    showBalance(on ? next.balance : null);
     if (typeof next.notice === "string" && next.notice) {
       if (next.notice !== seenNotice) {
         seenNotice = next.notice;
@@ -87,8 +103,22 @@
   login.onclick = () => open("login");
   bell.onclick = () => open("announcements");
 
+  let leaveTimer;
+  function leave(event) {
+    if (event.pointerType !== "mouse" || agentMenu?.anchor !== user) return;
+    const menu = agentMenu;
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => {
+      if (agentMenu === menu && !menu.box.matches(":hover") && !user.matches(":hover")) closeAgentMenu();
+    }, 250);
+  }
+  user.onpointerleave = leave;
+
   user.onclick = () => {
     if (!signed(state)) return;
+    const again = agentMenu?.anchor === user;
+    closeAgentMenu();
+    if (again) return;
     openRowMenu(user, [
       { name: "Manage API keys", icon: ICONS.tokens, run: () => open("tokens") },
       { name: "Logs", icon: ICONS.logs, run: () => open("logs") },
@@ -98,6 +128,7 @@
       { name: "Open in browser", icon: OUT, run: () => open("external") },
       { name: "Log out", icon: ICONS.exit, sep: true, run: () => open("logout") },
     ]);
+    agentMenu.box.onpointerleave = leave;
   };
 
   addEventListener("focus", refresh);

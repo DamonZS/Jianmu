@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -164,6 +165,11 @@ func (h *host) mainUp() (up, minimised bool) {
 func (h *host) Import(link string) {
 	if action, value, ok := topoLink(link); ok {
 		h.whenReady(func() { h.topoLinkAction(action, value) })
+		return
+	}
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(link)), "jianmu://toporeduce/") {
+		h.topoState.notify("拓扑链接不完整，请返回令牌页重新导入")
+		h.whenReady(func() { h.ShowMain("providers") })
 		return
 	}
 	if view, ok := groupView(link); ok {

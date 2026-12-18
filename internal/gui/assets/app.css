@@ -307,9 +307,26 @@ html.win body.window:not(.web):not(.panel) .topo-name { display: inline-flex; }
   background: var(--red); box-shadow: 0 0 0 2px var(--bg);
 }
 .topo-dot[hidden] { display: none; }
-@media (max-width: 620px) {
+.topo-balance {
+  display: inline-flex; align-items: center; flex: none; white-space: nowrap;
+  font-size: 11.5px; color: var(--fg-2); font-variant-numeric: tabular-nums;
+}
+.topo-balance[hidden] { display: none; }
+.topo-balance > span::before { content: attr(data-label); margin-right: 4px; color: var(--muted); font-weight: 400; }
+.topo-balance > span + span { margin-left: 10px; }
+.topo-balance .low { color: var(--red); font-weight: 650; }
+@media (max-width: 720px) {
   .topo-user-name { max-width: 64px; }
   html.win body.window:not(.web):not(.panel) .topo-name { font-size: 12px; }
+}
+@media (max-width: 620px) {
+  .topo-balance { flex-direction: column; align-items: flex-start; font-size: 10px; line-height: 14px; }
+  .topo-balance > span + span { margin-left: 0; }
+  .topo-user-name { max-width: 42px; }
+}
+@media (max-width: 500px) {
+  .topo-user-name, #topoCaption > span { display: none; }
+  .topo-bell, .topo-account { padding-inline: 3px; }
 }
 .icon {
   width: 32px; height: 32px; border-radius: var(--r1);

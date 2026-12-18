@@ -7,7 +7,7 @@ const { fixture } = require("./fixtures/caller-keys.cjs");
 const words = { login: "登录", tokens: "令牌管理", logs: "日志", dashboard: "数据看板", wallet: "钱包", settings: "设置", external: "在浏览器中打开", logout: "退出登录" };
 
 function account(overrides = {}) {
-  const topo = { id: 0, name: "", unread: true, ...overrides };
+  const topo = { id: 0, name: "", unread: true, balance: { wallet: "¥90.00", wallet_low: true, plan: "¥123.00", plan_low: false }, ...overrides };
   return {
     topo,
     topoOpen(page) {
@@ -131,6 +131,84 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     await page.evaluate(() => { $("#status").textContent = ""; window.dispatchEvent(new Event("focus")); });
     await page.waitForTimeout(700);
     assert.equal(await said.textContent(), "");
+    assert.deepEqual(errors, []);
+  });
+
+  test(`${engine}: a signed-in account shows its wallet and plan balance, red where each is low`, async (t) => {
+    const opts = account();
+    opts.topoCaption = true;
+    const { page, errors } = await open(t, engine, opts);
+    const strip = page.locator("#topoBalance");
+    await page.locator("#topo").waitFor({ state: "visible" });
+    assert.equal(await strip.isVisible(), false);
+
+    await page.locator("#topoLogin").click();
+    const wallet = page.locator("#topoBalance .tb-wallet"), plan = page.locator("#topoBalance .tb-plan");
+    await wallet.waitFor();
+    assert.equal(await wallet.textContent(), "¥90.00");
+    assert.equal(await plan.textContent(), "¥123.00");
+    assert.match(await wallet.getAttribute("class"), / low/);
+    assert.doesNotMatch(await plan.getAttribute("class"), / low/);
+    assert.equal(await wallet.getAttribute("title"), "余额");
+    assert.equal(await plan.getAttribute("title"), "套餐");
+    const colors = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = getComputedStyle(document.body).getPropertyValue("--red");
+      document.body.append(probe);
+      const red = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        red,
+        wallet: getComputedStyle(document.querySelector(".tb-wallet")).color,
+        plan: getComputedStyle(document.querySelector(".tb-plan")).color,
+        plain: getComputedStyle(document.querySelector("#topoBalance")).color,
+      };
+    });
+    assert.equal(colors.wallet, colors.red);
+    assert.equal(colors.plan, colors.plain);
+
+    opts.topo.balance = { wallet: "¥12.00", wallet_low: false, plan: "¥3.00", plan_low: true };
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.locator("#topoBalance .tb-wallet").filter({ hasText: "¥12.00" }).waitFor();
+    assert.doesNotMatch(await wallet.getAttribute("class"), / low/);
+    assert.match(await plan.getAttribute("class"), / low/);
+
+    await page.setViewportSize({ width: 645, height: 800 });
+    assert.equal(await strip.isVisible(), true);
+    const caption = await page.locator("#topoCaption .caption-actions").boundingBox();
+    const shown = await strip.boundingBox();
+    assert.ok(shown.x + shown.width <= caption.x, "the balance runs into the window's buttons");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.setViewportSize({ width: 420, height: 800 });
+    assert.equal(await strip.isVisible(), true);
+    assert.ok(await page.evaluate(() => document.querySelector("#topoCaption").scrollWidth <= innerWidth));
+
+    await page.locator("#topoUser").click();
+    const out = page.waitForRequest((r) => r.url().includes("/api/topo/open"));
+    await page.locator(".row-menu").getByRole("menuitem", { name: words.logout, exact: true }).click();
+    await out;
+    await page.locator("#topoLogin").waitFor({ state: "visible" });
+    assert.equal(await strip.isVisible(), false);
+    assert.deepEqual(errors, []);
+  });
+
+  test(`${engine}: the account menu closes when the mouse leaves it, but the gap is crossable`, async (t) => {
+    const opts = account({ id: 7, name: "forest", unread: false });
+    const { page, errors } = await open(t, engine, opts);
+    await page.locator("#topoUser").waitFor({ state: "visible" });
+
+    await page.locator("#topoUser").click();
+    const menu = page.locator(".row-menu");
+    await menu.waitFor();
+    const anchor = await page.locator("#topoUser").boundingBox(), box = await menu.boundingBox();
+    await page.mouse.move(anchor.x + anchor.width / 2, anchor.y + anchor.height / 2);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+    await page.waitForTimeout(150);
+    assert.equal(await menu.isVisible(), true, "the menu closed while the mouse crossed the gap");
+
+    await page.mouse.move(4, box.y + box.height / 2);
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator(".row-menu").count(), 0, "the menu stayed open after the mouse left");
     assert.deepEqual(errors, []);
   });
 }

@@ -18,7 +18,7 @@ import (
 // `git log -L` of this file.
 const (
 	appScriptBudget  = 1_086_628 // +23 for Artifacts' shared Library navigation mapping
-	coreScriptBudget = 1_269_700 // +4,035 for the desktop account menu and Windows caption controls.
+	coreScriptBudget = 1_270_800 // +1,100 for account balances and closing the menu on mouse leave.
 )
 
 // codeBytes is how many bytes of b are code: its blank lines, its lines

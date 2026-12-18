@@ -437,5 +437,6 @@ pushes, deployments or subagents for this task. Tests use
 
 - Release `50235867317`：桌面专属路由也须在 `internal/cli/settings_parity_test.go` 按窗口用途登记；macOS 钥匙串命令通过 `proc.CommandContext` 启动。提交前运行 `TestEveryRouteHasACommandOrIsNamed` 和 `TestNoCommandBypassesProc`。
 - 桌面标题的「建木」右侧提供登录及账号菜单，已登录后显示「公告」。注册受站点开关控制，关闭时弹出「通知」，账号侧公告默认打开「系统公告」。管理、钱包、用量和日志均由官方网页提供，不同步本地历史。
-- 新协议 `jianmu://toporeduce/import?request=…` 只携带一次性任务 ID，复用单实例处理；保留原通用导入。设备授权、短期调用凭据和签名在 `internal/topo`；仅向固定的 `https://api.toporeduce.cn` 发送。私钥和刷新凭据不得进入供应商配置、诊断日志、导出或链接。
+- `jianmu://import?preset=toporeduce&request=…` 与 `jianmu://toporeduce/import?request=…` 共用一次性任务和单实例入口；不带任务的预设保留原通用导入。设备授权、短期调用凭据和签名在 `internal/topo`；仅向固定的 `https://api.toporeduce.cn` 发送。私钥和刷新凭据不得进入供应商配置、诊断日志、导出或链接。
+- 标题栏账号菜单移出后自动收起；公告右侧显示设备 `/me` 的钱包及套餐余额，按服务器低额标记分别标红。余额仅在内存中短暂缓存，不写入凭据库。
 - 每个账号和原令牌对应一个独立直连供应商；不改现有 Agent、自动路由组或普通手动预设。退出或撤销后停止调用，重新授权后重新导入可更新同一供应商。桌面入口不暴露给 `jianmu web` 或托盘面板。

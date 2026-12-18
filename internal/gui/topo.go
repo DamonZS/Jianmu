@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/DamonZS/Jianmu/internal/topo"
 )
 
 const topoOrigin = "https://api.toporeduce.cn"
@@ -17,10 +19,11 @@ type topoHost interface {
 }
 
 type topoStatus struct {
-	ID     int    `json:"id"`
-	Name   string `json:"name"`
-	Unread bool   `json:"unread"`
-	Notice string `json:"notice,omitempty"`
+	ID      int           `json:"id"`
+	Name    string        `json:"name"`
+	Unread  bool          `json:"unread"`
+	Notice  string        `json:"notice,omitempty"`
+	Balance *topo.Balance `json:"balance,omitempty"`
 }
 
 func topoPage(page string) bool {
@@ -32,21 +35,32 @@ func topoPage(page string) bool {
 }
 
 func validTopoRequest(request string) bool {
+	if len(request) != 43 {
+		return false
+	}
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(request)
 	return err == nil && len(raw) == 32
 }
 
 func topoLink(link string) (string, string, bool) {
-	parsed, err := url.Parse(link)
-	if err != nil || !strings.EqualFold(parsed.Scheme, "jianmu") || parsed.Host != "toporeduce" || parsed.User != nil {
+	parsed, err := url.Parse(strings.TrimSpace(link))
+	if err != nil || !strings.EqualFold(parsed.Scheme, "jianmu") || parsed.User != nil {
 		return "", "", false
 	}
-	switch parsed.Path {
+	query := parsed.Query()
+	if strings.EqualFold(parsed.Host, "import") && query.Get("preset") == "toporeduce" && query.Has("request") && len(query) == 2 {
+		request := query.Get("request")
+		return "import", request, validTopoRequest(request)
+	}
+	if !strings.EqualFold(parsed.Host, "toporeduce") {
+		return "", "", false
+	}
+	switch strings.TrimSuffix(parsed.Path, "/") {
 	case "/import":
-		request := parsed.Query().Get("request")
+		request := query.Get("request")
 		return "import", request, validTopoRequest(request)
 	case "/open":
-		page := parsed.Query().Get("page")
+		page := query.Get("page")
 		return "open", page, topoPage(page)
 	}
 	return "", "", false
