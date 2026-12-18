@@ -41,8 +41,10 @@ func (h *host) makeMain(url string) *application.WebviewWindow {
 	// Windows' title bar in the page's colour from the first frame; the
 	// page keeps it so as its theme changes (TintTitleBar)
 	winOpts, winBg := windowChrome(cmp.Or(os.Getenv("JIANMU_THEME"), settings.Load().Theme))
+	customCaption := runtime.GOOS == "windows" && devRole() == ""
 	w := h.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
+		Frameless:        customCaption,
 		Title:            productName(),
 		URL:              url,
 		Width:            width,
@@ -58,7 +60,7 @@ func (h *host) makeMain(url string) *application.WebviewWindow {
 	})
 	h.zoomWhenLoaded(w)
 	lowWhileHidden(w)
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == "windows" && !customCaption {
 		w.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) { w.ExecJS(frameOnlyResizeJS) })
 	}
 	// A resize is kept once it settles (settle): the size, or that the

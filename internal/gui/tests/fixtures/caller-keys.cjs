@@ -24,6 +24,9 @@ function fixture(lang, theme, events, options = {}) {
   let lan = !!options.lan;
   let accountGroups = structuredClone(options.accountGroups || []);
   let lanKeyID = "", rotations = 0, lanSecret = "";
+  // options.topo: the desktop's toporeduce account, as /api/topo/status
+  // says it; none leaves the title strip out, as a build without it does
+  let topo = options.topo || null;
   const secrets = new Map([["laptop", "fixture-laptop"], ["server", "fixture-server"], ["work", "fixture-work"]]);
   // options.lanURLs is the test's own list, so it can take the network away
   const lanURLs = options.lanURLs || ["http://192.168.1.10:3999", "http://10.0.0.10:3999"];
@@ -72,7 +75,7 @@ function fixture(lang, theme, events, options = {}) {
   return async (route) => {
     const req = route.request(), url = new URL(req.url());
     const json = (data) => route.fulfill({ json: data });
-    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = ${JSON.stringify({ lang, theme, web: !!options.web,
+    if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = ${JSON.stringify({ lang, theme, web: !!options.web, topoCaption: !!options.topoCaption,
       // with options.publicURL or options.bootGateway, where this process's
       // gateway listens, as jianmu's boot.js says it, and while shared the
       // addresses other machines use, JIANMU_PUBLIC_URL with them
@@ -81,6 +84,17 @@ function fixture(lang, theme, events, options = {}) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/favicon.ico") return route.fulfill({ status: 204 });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme } });
+    if (url.pathname === "/api/topo/status") {
+      if (!topo) return route.fulfill({ status: 404, json: { error: "no toporeduce account" } });
+      events.push({ action: "topo-status" });
+      return json(topo);
+    }
+    if (url.pathname === "/api/topo/open") {
+      const body = req.postDataJSON();
+      events.push({ action: "topo-open", page: body.page });
+      if (options.topoOpen) options.topoOpen(body.page, topo);
+      return json(topo || {});
+    }
     if (url.pathname === "/api/providers") return json({
       providers: [{ id: "relay", name: "Relay", icon: "generic", models: [{ id: "m", name: "Model", on: true }], agents: [] }],
       gateway: { running: true, window: true, mine: true, url: "http://127.0.0.1:3999", lan, lanURLs: lan ? lanURLs : [], ...lanPublic(), ...container(), ...publicURL(), calls: [], groups: [] },

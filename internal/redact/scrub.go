@@ -162,7 +162,7 @@ func SecretHeader(name string) bool {
 	kept := words[:0:0]
 	for i, w := range words {
 		switch w {
-		case "authorization", "authorisation", "auth", "cookie", "token", "secret", "password", "passwd",
+		case "authorization", "authorisation", "auth", "dpop", "cookie", "token", "secret", "password", "passwd",
 			"pass", "credential", "credentials", "signature", "apikey", "csrf", "xsrf":
 			return true
 		case "key":

@@ -105,6 +105,7 @@ type modelJSON struct {
 }
 
 type providerJSON struct {
+	Topo      bool              `json:"topo,omitempty"`
 	ID        string            `json:"id"`
 	Name      string            `json:"name"`
 	Icon      string            `json:"icon"`
@@ -942,6 +943,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	if site := provider.StepFunSite(p); site != "" {
 		out.StepPlan = &stepPlanJSON{site, provider.StepFunSignedIn(p.ID), provider.StepFunSignInURL(site), provider.StepFunBookmarklet()}
 	}
+	out.Topo = p.IsTopo()
 	out.Key.Set = p.Key != ""
 	out.Key.Masked = provider.Mask(p.Key)
 	out.ProxyGone = provider.ProxyGone(p)

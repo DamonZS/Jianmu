@@ -6150,6 +6150,9 @@ function renderProviders(quiet) {
       const plan = accountPlan(p.account), bare = plan.startsWith(p.name + " ") ? plan.slice(p.name.length + 1) : "";
       key = el("span", "key acct acct-plan", bare && plan.length > 15 ? bare : plan);
       key.title = t("{agent} is signed in; its models are here for every other agent", { agent: p.account.agentName });
+    } else if (p.topo) {
+      key = el("span", "key acct" + (p.ready ? "" : " none"), t(p.ready ? "Signed in" : "Sign in again"));
+      key.title = "拓扑 API";
     } else if (p.vertex && !p.key.set) {
       // Vertex AI signs with the user's Google credentials, never a key;
       // the pill says which: the service account it acts as, else the
@@ -9897,7 +9900,7 @@ function drawEditor(p, presetID) {
     advIn.append(...crow);
   }
   const socketable = () => !p?.account && (p?.preset || pr?.id) !== "google-vertex" && /^\s*https?:\/\//i.test(addressOf("responses"));
-  const compressionable = () => !p?.account && (p?.preset || pr?.id) !== "google-vertex" && ["chat", "responses", "anthropic", "gemini"].some((api) => !!addressOf(api));
+  const compressionable=()=>!p?.account&&["chat","responses","anthropic","gemini"].some(addressOf);
   const socketAt = advIn.appendChild(document.createComment("")), socketDraft = draft;
   import("./socketrow.js").then(({ socketRow }) => {
     if (draft === socketDraft) (showSocket = socketRow(socketAt, draft, socketable, compressionable))();
@@ -23571,7 +23574,7 @@ matchMedia("(max-width: 760px), (pointer: coarse) and (max-width: 1024px)").addE
 // centring and take the room between, and at the narrowest they draw in,
 // further still when they don't fit (the 560px window at 150%).
 function fitTop() {
-  const top = $(".top"), nav = $("#nav"), brand = $(".brand"), actions = $(".actions"), st = $(".side-top");
+  const top = $(".top"), nav = $("#nav"), brand = $(".brand"), actions = $(".actions"), st = $(".side-top"), topo = $("#topo");
   st?.classList.remove("tight");
   st?.classList.toggle("tight", st.scrollWidth > st.clientWidth);
   // a phone's browser: the tabs have a row of their own (app.css), at their size;
@@ -23583,8 +23586,9 @@ function fitTop() {
     // their edge can measure a hair past it, which isn't running off (#457)
     if (a.right > top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight) + 0.5) return false;
     const lead = $("#navBack").offsetParent ? $("#navBack") : brand.offsetParent ? brand : $("#sideToggle");
-    const left = lead.offsetParent ? lead.getBoundingClientRect().right
+    let left = lead.offsetParent ? lead.getBoundingClientRect().right
       : top.getBoundingClientRect().left + parseFloat(getComputedStyle(top).paddingLeft);
+    if (topo?.parentNode === top && !topo.hidden) left = Math.max(left, topo.getBoundingClientRect().right);
     if (!nav?.offsetParent) return left + 8 <= a.left;
     const n = nav.getBoundingClientRect();
     return left + 8 <= n.left && n.right + 8 <= a.left;

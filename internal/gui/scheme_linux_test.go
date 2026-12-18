@@ -11,6 +11,12 @@ import (
 	"github.com/DamonZS/Jianmu/internal/testenv"
 )
 
+func TestDesktopExecutable(t *testing.T) {
+	if got := desktopExecutable("/opt/建木 desktop/jianmu"); got != `"/opt/建木 desktop/jianmu"` {
+		t.Fatalf("desktop command: %s", got)
+	}
+}
+
 func TestRegisterScheme(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -76,7 +82,7 @@ func TestRegisterScheme(t *testing.T) {
 				t.Fatal(err)
 			}
 			got, err := os.ReadFile(path)
-			if err != nil || !strings.Contains(string(got), "Exec="+exe+" %u\n") || !strings.Contains(string(got), "MimeType=x-scheme-handler/jianmu;\n") {
+			if err != nil || !strings.Contains(string(got), "Exec="+desktopExecutable(exe)+" %u\n") || !strings.Contains(string(got), "MimeType=x-scheme-handler/jianmu;\n") {
 				t.Fatalf("desktop entry: %q, %v", got, err)
 			}
 			checkDesktopBinding(t, data, string(got))

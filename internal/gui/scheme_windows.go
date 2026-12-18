@@ -18,8 +18,12 @@ func registerScheme() error {
 		return err
 	}
 	defer k.Close()
-	_ = k.SetStringValue("", "URL:jianmu")
-	_ = k.SetStringValue("URL Protocol", "")
+	if err := k.SetStringValue("", "URL:jianmu"); err != nil {
+		return err
+	}
+	if err := k.SetStringValue("URL Protocol", ""); err != nil {
+		return err
+	}
 	icon, _, err := registry.CreateKey(k, `DefaultIcon`, registry.SET_VALUE)
 	if err == nil {
 		_ = icon.SetStringValue("", `"`+exe+`",0`)

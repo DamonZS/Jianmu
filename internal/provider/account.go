@@ -245,8 +245,10 @@ func (p Provider) Sign(ctx context.Context, req *http.Request, proto Protocol, b
 			req.Header.Set("Authorization", "Bearer "+tok)
 		}
 	}
-	for k, v := range AuthHeaders(p, proto) {
-		req.Header.Set(k, v)
+	if !p.IsTopo() {
+		for k, v := range AuthHeaders(p, proto) {
+			req.Header.Set(k, v)
+		}
 	}
 	// The user's own headers ride on plain key+URL providers, after auth so
 	// they can override a default when a gateway insists on a private scheme.

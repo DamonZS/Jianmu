@@ -258,6 +258,59 @@ body.panel .seg { display: none; }
 .seg button.has-dot::after { content: ""; position: absolute; top: 4px; right: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .seg button:hover:not(.on) { color: var(--fg-2); }
 .actions { margin-left: auto; display: flex; gap: 2px; }
+/* toporeduce's account beside the window's name: desktop only, never folded away */
+.topo { display: none; align-items: center; gap: 4px; flex: none; min-width: 0; margin-left: 2px; }
+body.window:not(.web):not(.panel) .topo { display: flex; }
+.topo[hidden] { display: none; }
+#topoCaption:not([hidden]) { height: 36px; flex: none; display: flex; align-items: center; gap: 7px; padding-left: 11px; font-size: 12px; color: var(--fg-2); }
+#topoCaption .caption-actions { margin-left: auto; display: flex; height: 100%; }
+#topoCaption .caption-actions button { width: 44px; border-radius: 0; font: 15px 'Segoe UI', sans-serif; color: inherit; }
+#topoCaption .caption-actions button:hover { background: var(--pill-hover); }
+#topoCaption .caption-actions button:last-child:hover { background: #c42b1c; color: white; }
+#topoCaption .topo-name { display: none !important; }
+body.side-nav #topoCaption { margin-left: calc(-1 * var(--side-w)); }
+body.side-nav:has(#topoCaption:not([hidden])) .sidebar { top: 36px; }
+.topo-name { display: none; align-items: center; padding-right: 3px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; color: var(--fg); }
+html.win body.window:not(.web):not(.panel) .topo-name { display: inline-flex; }
+.topo-account {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 190px;
+  padding: 0 9px 0 7px; border-radius: 999px;
+  font: inherit; font-size: 12px; color: var(--fg-2); background: transparent;
+  transition: background .12s, color .12s, transform .12s var(--ease);
+}
+.topo-account[hidden] { display: none; }
+.topo-account:hover, .topo-account.open { background: var(--pill); color: var(--fg); }
+.topo-account:active { transform: scale(.97); }
+.topo-account.topo-login {
+  padding: 0 11px 0 9px; color: var(--accent); background: var(--accent-soft);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.topo-account.topo-login:hover { color: var(--accent-fg); background: var(--accent); }
+.topo-avatar {
+  width: 18px; height: 18px; border-radius: 50%; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 650; line-height: 1; text-transform: uppercase;
+  color: var(--accent-fg); background: var(--accent);
+}
+.topo-user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+.topo-chev { flex: none; opacity: .55; }
+.topo-bell {
+  position: relative; height: 26px; padding: 0 9px; border-radius: 999px; flex: none;
+  display: inline-flex; align-items: center; gap: 5px;
+  font: inherit; font-size: 12px; color: var(--fg-2);
+  transition: background .12s, color .12s;
+}
+.topo-bell[hidden] { display: none; }
+.topo-bell:hover, .topo-bell.on { background: var(--pill); color: var(--fg); }
+.topo-dot {
+  position: absolute; display: block; top: 0; right: 0; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--red); box-shadow: 0 0 0 2px var(--bg);
+}
+.topo-dot[hidden] { display: none; }
+@media (max-width: 620px) {
+  .topo-user-name { max-width: 64px; }
+  html.win body.window:not(.web):not(.panel) .topo-name { font-size: 12px; }
+}
 .icon {
   width: 32px; height: 32px; border-radius: var(--r1);
   display: inline-flex; align-items: center; justify-content: center;

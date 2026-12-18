@@ -78,7 +78,9 @@ type host struct {
 	main  *application.WebviewWindow
 	tray  *application.SystemTray
 	// remote shows another jianmu's page (remote_app.go); main thread only
-	remote *application.WebviewWindow
+	remote     *application.WebviewWindow
+	topoWindow *application.WebviewWindow
+	topoState  topoDesktop
 	// flapping is set while the tray bird plays its flap, so a second
 	// click in it doesn't start another over it
 	flapping atomic.Bool
@@ -160,6 +162,10 @@ func (h *host) mainUp() (up, minimised bool) {
 
 // Import opens the window on an import link, for the user to confirm.
 func (h *host) Import(link string) {
+	if action, value, ok := topoLink(link); ok {
+		h.whenReady(func() { h.topoLinkAction(action, value) })
+		return
+	}
 	if view, ok := groupView(link); ok {
 		h.whenReady(func() { h.ShowMain(view) })
 		return
@@ -417,6 +423,7 @@ func Run(version string, showMain bool, link string) error {
 		gw = startBackend()
 		go rewireAgentsOnStart()
 		handler = Handler(h, gw)
+		go h.topoState.refresh(false)
 	}
 	// Linux: the jianmu before holds the app's D-Bus name until it quits,
 	// once it has finished its requests; this one serves the gateway
@@ -440,6 +447,8 @@ func Run(version string, showMain bool, link string) error {
 		Mac:            application.MacOptions{ActivationPolicy: policy},
 		Windows:        windowsOptions(),
 		Linux:          linuxOptions(),
+
+		RawMessageHandler: h.topoMessage,
 		// A version downloaded but not restarted into is installed on the
 		// way out, so the next launch is the new one.
 		// Quitting doesn't come back to main on a Mac (NSApp terminate:

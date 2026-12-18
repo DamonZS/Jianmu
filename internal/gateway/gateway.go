@@ -6351,8 +6351,14 @@ func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provid
 			n = int(r.ContentLength)
 		}
 		sentUp(ctx, n, len(body))
+		if err := signTopo(ctx, p, r); err != nil {
+			return nil, err
+		}
 		res, err := p.Do(s.client, r)
 		return gotDown(ctx, res), err
+	}
+	if err := signTopo(ctx, p, req); err != nil {
+		return nil, err
 	}
 	res, err := p.Do(s.client, req)
 	// what comes back is counted as it is read, as what went is (#4456)

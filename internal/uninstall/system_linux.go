@@ -29,6 +29,9 @@ func unregisterScheme(exe string) error {
 	for _, l := range strings.Split(string(b), "\n") {
 		if run, ok := strings.CutPrefix(l, "Exec="); ok {
 			run = strings.TrimSuffix(run, " %u")
+			if len(run) >= 2 && strings.HasPrefix(run, `"`) && strings.HasSuffix(run, `"`) {
+				run = strings.NewReplacer(`\\\\`, `\`, `\\"`, `"`, "\\\\`", "`", `\\$`, `$`, `%%`, `%`).Replace(run[1 : len(run)-1])
+			}
 			if run != exe {
 				if _, err := os.Stat(run); err == nil {
 					return nil // another jianmu's

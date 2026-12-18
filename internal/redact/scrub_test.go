@@ -66,6 +66,7 @@ func TestScrub(t *testing.T) {
 // is what debugging reads, and stays.
 func TestSecretHeaderRealNames(t *testing.T) {
 	for _, name := range []string{
+		"DPoP",
 		"Authorization", "Proxy-Authorization", "x-api-key", "api-key", "X-Goog-Api-Key", "Cookie", "Set-Cookie",
 		"Copilot-Session-Token", "X-Amz-Security-Token", "cf-access-client-secret", "X-Client-Key", "X-Auth-Token",
 		"X-Csrf-Token", "X-Amz-Signature", "Ocp-Apim-Subscription-Key", "X-Github-Token", "x-goog-user-project-key",

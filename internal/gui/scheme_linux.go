@@ -30,6 +30,14 @@ func dataHome() string {
 	return filepath.Join(home, ".local", "share")
 }
 
+func desktopExecutable(exe string) string {
+	if !strings.ContainsAny(exe, " \t\"\\`$%;&()|#<>*?~'") {
+		return exe
+	}
+	escape := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`, `%`, `%%`)
+	return `"` + escape.Replace(exe) + `"`
+}
+
 // registerScheme makes jianmu:// links open this executable: a desktop
 // entry that claims the scheme, then the desktop's default for it. The
 // entry also binds jianmu's windows to it (StartupWMClass) and has its icon
@@ -48,18 +56,19 @@ func registerScheme() error {
 	iconErr := installIcon(data)
 	dir := filepath.Join(data, "applications")
 	path := filepath.Join(dir, "jianmu.desktop")
+	command := desktopExecutable(exe)
 	entry := `[Desktop Entry]
 Type=Application
 Name=jianmu
 Comment=Every agent's model. One place.
-Exec=` + exe + ` %u
+Exec=` + command + ` %u
 Icon=jianmu
 StartupWMClass=` + programName + `
 Categories=Development;Utility;
 MimeType=x-scheme-handler/jianmu;
 Terminal=false
 `
-	if old, err := os.ReadFile(path); err == nil && strings.Contains(string(old), "Exec="+exe+" %u") && strings.Contains(string(old), "x-scheme-handler/jianmu") &&
+	if old, err := os.ReadFile(path); err == nil && strings.Contains(string(old), "Exec="+command+" %u") && strings.Contains(string(old), "x-scheme-handler/jianmu") &&
 		strings.Contains(string(old), "\nStartupWMClass="+programName+"\n") {
 		return iconErr
 	}

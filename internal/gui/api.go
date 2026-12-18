@@ -1144,6 +1144,8 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 		// and the text size, which the Mac's header measures against the
 		// traffic lights
 		boot := map[string]any{"lang": s.Lang, "theme": s.Theme, "textSize": s.TextSize, "web": isWeb(w)}
+		_, desktop := w.(topoHost)
+		boot["topoCaption"] = desktop && runtime.GOOS == "windows" && devRole() == ""
 		// and the version that served the page: a browser's page reloads
 		// once another answers in its place (visamzh on X), as after its
 		// own restart to update (backAsNew)
@@ -1578,6 +1580,7 @@ func Handler(w Windows, gw *gateway.Server) http.Handler {
 	})
 	providerRoutes(mux, w)
 	importRoutes(mux)
+	topoRoutes(mux, w)
 	usageRoutes(mux, w)
 	callerKeyRoutes(mux)
 	sessionRoutes(mux, w)

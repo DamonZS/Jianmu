@@ -432,3 +432,9 @@ Imported groups are local copies; newer versions require review and import.
 Preserve concurrent classifier and other uncommitted work. No commits,
 pushes, deployments or subagents for this task. Tests use
 `GOCACHE=D:\Project\Jianmu\.git\jianmu-port-go-cache`.
+
+## 拓扑 API 桌面入口（2026-12-18）
+
+- 桌面标题的「建木」右侧提供登录及账号菜单，已登录后显示「公告」。注册受站点开关控制，关闭时弹出「通知」，账号侧公告默认打开「系统公告」。管理、钱包、用量和日志均由官方网页提供，不同步本地历史。
+- 新协议 `jianmu://toporeduce/import?request=…` 只携带一次性任务 ID，复用单实例处理；保留原通用导入。设备授权、短期调用凭据和签名在 `internal/topo`；仅向固定的 `https://api.toporeduce.cn` 发送。私钥和刷新凭据不得进入供应商配置、诊断日志、导出或链接。
+- 每个账号和原令牌对应一个独立直连供应商；不改现有 Agent、自动路由组或普通手动预设。退出或撤销后停止调用，重新授权后重新导入可更新同一供应商。桌面入口不暴露给 `jianmu web` 或托盘面板。

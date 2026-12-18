@@ -65,6 +65,19 @@ type Provider struct {
 	IconFrom string `json:"iconFrom,omitempty"`
 	Preset   string `json:"preset,omitempty"` // preset this was created from, if any
 	Key      string `json:"key"`              // API key, as typed by the user
+	// TopoGrant is the device-bound grant a provider imported by
+	// ImportTopo signs its official requests with. TopoUser and TopoToken
+	// say whose token it is, so a grant reissued for the same token
+	// updates the same provider. The grant names no secret: the DPoP
+	// credential stays in internal/topo.
+	TopoGrant  string `json:"topoGrant,omitempty"`
+	TopoDevice string `json:"topoDevice,omitempty"`
+	TopoUser   int    `json:"topoUser,omitempty"`
+	TopoToken  int    `json:"topoToken,omitempty"`
+	// TopoModels are the models the last import found, so a re-import
+	// refreshes picks the user hasn't touched and keeps the ones they
+	// narrowed.
+	TopoModels []string `json:"topoModels,omitempty"`
 
 	// AccessKeyID and SecretAccessKey are a Volcengine account's access
 	// key (TakesVolcAccessKey), what Ark tells its Coding or Agent Plan's
@@ -974,6 +987,7 @@ func (p Provider) clone() Provider {
 	p.Keys = slices.Clone(p.Keys)
 	p.Fallback = slices.Clone(p.Fallback)
 	p.Models = slices.Clone(p.Models)
+	p.TopoModels = slices.Clone(p.TopoModels)
 	p.PickedFrom = slices.Clone(p.PickedFrom)
 	p.Delisted = slices.Clone(p.Delisted)
 	p.AutoInclude = slices.Clone(p.AutoInclude)
@@ -1352,6 +1366,28 @@ func Save(p Provider) error {
 	var was *Provider
 	if i >= 0 {
 		was = &f.Providers[i]
+		if was.TopoGrant != "" {
+			// The window's editor doesn't carry the grant fields: a save
+			// of its own keeps them, and a topo provider's list stays
+			// fetched only by ImportTopo.
+			if p.Preset == "" {
+				p.Preset = was.Preset
+			}
+			if p.TopoGrant == "" {
+				p.TopoGrant = was.TopoGrant
+				p.TopoDevice = was.TopoDevice
+			}
+			if p.TopoUser == 0 {
+				p.TopoUser = was.TopoUser
+			}
+			if p.TopoToken == 0 {
+				p.TopoToken = was.TopoToken
+			}
+			if p.TopoModels == nil {
+				p.TopoModels = slices.Clone(was.TopoModels)
+			}
+			p.ListOff = true
+		}
 	}
 	p.PickedFrom = listedWith(p, was)
 	p.Delisted = delistedWith(p, was)
@@ -1789,6 +1825,14 @@ func Delete(id string) error {
 // left out of a CC Switch import ("it has no API key") and couldn't be
 // saved by hand, while the same server at 127.0.0.1 could.
 func keyOptional(p Provider) bool {
+	if p.IsTopo() {
+		return true
+	}
+	if p.Preset == topoPreset {
+		if q, ok := find(storedFile().Providers, p.ID); ok && q.TopoGrant != "" {
+			return true
+		}
+	}
 	if pr := Preset(p.Preset); pr != nil && pr.NoKey {
 		return true
 	}
@@ -2517,6 +2561,9 @@ func Mask(s string) string {
 // none, is a signed-in agent, or is Vertex AI at a project (whose
 // credentials are read when a request is signed).
 func (p Provider) Ready() bool {
+	if p.IsTopo() {
+		return p.topoReady()
+	}
 	if p.IsVertex() {
 		// signed with a Google token, at the address its project makes
 		return p.vertexBase() != ""
