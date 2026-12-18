@@ -508,6 +508,8 @@ var notYet = map[string]string{
 	"POST /api/sessions/terminal":                W, // sessions.go
 	"GET /api/model-loads":                       U, // speeds.go
 	"GET /api/model-speeds":                      U, // speeds.go
+	"GET /api/topo/status":                       W,
+	"POST /api/topo/open":                        W,
 	"GET /api/gateway/held/{name}":               U, // trace.go
 	"GET /api/gateway/history":                   U, // trace.go
 	"GET /api/gateway/route":                     U, // trace.go
