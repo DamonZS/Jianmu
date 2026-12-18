@@ -1,5 +1,11 @@
 # Notes for coding agents
 
+## Artifacts CLI ordering (2026-12-18)
+
+Release `50300481733`: `PublishPage` records milliseconds and `List` breaks
+ties by ID. In `TestArtifactsCommand`, advance the virtual clock between
+publishes to test newest-first order. Keep CLI discovery outside `synctest`.
+
 ## macOS release runners (2026-12-15)
 
 Release `49533372241` twice lost the hosted ARM64 job before any step ran.
