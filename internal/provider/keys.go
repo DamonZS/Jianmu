@@ -8,6 +8,7 @@ package provider
 // else that talks to the vendor reads it as before.
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -385,6 +386,10 @@ func SetKeyProtocol(id, keyRef string, proto Protocol) error {
 	if err != nil {
 		return err
 	}
+	if p.IsTopo() && keyRef == "topo" {
+		p.KeyProtocol = proto
+		return Save(*p)
+	}
 	i, ok := findKey(p, keyRef)
 	if !ok {
 		return fmt.Errorf("%s has no such key", p.Name)
@@ -463,32 +468,46 @@ func SetKeyWeight(id, keyRef string, weight int) error {
 // WeightOf is the key's weight as Weighted routing counts it: 1 when none.
 func (k KeyAccount) WeightOf() int { return max(k.Weight, 1) }
 
+func (p Provider) KeyBase() string {
+	if p.IsTopo() {
+		return "https://" + topoAPIHost
+	}
+	if p.Preset == topoPreset {
+		return cmp.Or(p.Chat, p.Anthropic)
+	}
+	if p.Preset != "" || p.Account != nil || p.BaseAPI == "decide" {
+		return ""
+	}
+	if p.BaseAPI == "" && len(p.Speaks()) != 1 {
+		return ""
+	}
+	return strings.TrimSuffix(cmp.Or(p.baseOf(p.BaseAPI), p.Chat, p.Anthropic, p.Responses, p.Gemini), "/v1beta")
+}
+
 // WithKey is p using key k: at k's plan's endpoints when k is for a plan
 // of its own (KeyAccount.Plan), and its endpoints narrowed to k's
-// protocol when k has one. It has none left when p doesn't serve that
-// protocol.
+// protocol when k has one.
 func (p Provider) WithKey(k KeyAccount) Provider {
 	p.Key, p.KeyName, p.KeyProtocol, p.KeyWeight, p.KeyPlan = k.Key, k.Name, k.Protocol, k.Weight, k.Plan
 	p = p.atKeyPlan(k.Plan)
 	p.keyView = true
-	if k.Protocol != "" {
-		for _, pr := range Protocols {
-			if pr != k.Protocol {
-				switch pr {
-				case Chat:
-					p.Chat = ""
-				case Responses:
-					p.Responses = ""
-				case Anthropic:
-					p.Anthropic = ""
-				}
-			}
-		}
-		// a custom provider's Gemini API, kept for a key made for it only
-		// (a relay's key per protocol, corddis_114 on Discord)
-		if k.Protocol != Gemini {
-			p.Gemini = ""
-		}
+	if k.Protocol == "" {
+		return p
+	}
+	base := p.Base(k.Protocol)
+	if base == "" {
+		base = DetectBase(p.KeyBase(), k.Protocol)
+	}
+	p.Chat, p.Responses, p.Anthropic, p.Gemini = "", "", "", ""
+	switch k.Protocol {
+	case Chat:
+		p.Chat = base
+	case Responses:
+		p.Responses = base
+	case Anthropic:
+		p.Anthropic = base
+	case Gemini:
+		p.Gemini = base
 	}
 	return p
 }

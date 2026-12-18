@@ -1876,7 +1876,7 @@ func (p Provider) NoAPIFor(model string) bool { return p.NoAPI()(model) }
 // URL for are found once for the list, not once for each model (they were
 // most of what NoAPIFor allocated, 16 MB of twenty window polls).
 func (p Provider) NoAPI() func(model string) bool {
-	if p.Account != nil {
+	if p.Account != nil || p.IsTopo() && p.KeyProtocol != "" {
 		return func(string) bool { return false }
 	}
 	speaks := p.Speaks()
@@ -1885,6 +1885,9 @@ func (p Provider) NoAPI() func(model string) bool {
 	}
 	return func(model string) bool {
 		apis := p.apisAmong(speaks, model)
+		if p.IsTopo() && apis != nil && len(apis) == 0 {
+			return true
+		}
 		return len(apis) > 0 && !slices.ContainsFunc(speaks, func(s Protocol) bool { return slices.Contains(apis, s) })
 	}
 }

@@ -3082,6 +3082,8 @@ body.window .ag-sk-icon { width: 22px; height: 22px; border-radius: 6px; }
 .acc .proto:focus-visible { opacity: 1; }
 .acc .proto.set { color: var(--fg-2); }
 .acc .proto:hover, .acc .proto.open { color: var(--fg); background: var(--pill-hover); }
+.editor .pair .key-protocol { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; font: inherit; color: var(--fg-2); background: var(--pill); }
+.editor .key-protocol.set, .editor .key-protocol.open { color: var(--accent); background: var(--accent-soft); }
 /* an account's or key's own models (#474): a badge like the key's protocol,
    shown always once it keeps some only, and its picker under the row */
 .acc .amodels { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 7px; font: inherit; font-size: 11px; color: var(--muted); border: 0; border-radius: 5px; background: var(--pill); white-space: nowrap; cursor: default; transition: opacity .15s, background .12s, color .12s; }

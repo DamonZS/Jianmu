@@ -51,6 +51,18 @@ var topoImportMu = filelock.Mutex{
 // API key and is not one.
 func (p Provider) IsTopo() bool { return p.Preset == topoPreset && p.TopoGrant != "" }
 
+func (p Provider) ModelProtocols(model string) []Protocol {
+	if p.IsTopo() {
+		if p.KeyProtocol != "" {
+			return []Protocol{p.KeyProtocol}
+		}
+		if apis := p.APIs(model); apis != nil {
+			return slices.DeleteFunc(apis, func(api Protocol) bool { return p.Base(api) == "" })
+		}
+	}
+	return p.Speaks()
+}
+
 func (p Provider) topoReady() bool {
 	account := topo.Current()
 	return account.ID != 0 && account.ID == p.TopoUser && account.DeviceID == p.TopoDevice
@@ -167,26 +179,35 @@ func topoName(g topo.Grant) string {
 	return name
 }
 
-func newTopoProvider(g topo.Grant, models []string) Provider {
+type topoModel struct {
+	ID      string
+	APIs    []Protocol
+	HasAPIs bool
+}
+
+func newTopoProvider(g topo.Grant, models []topoModel) Provider {
 	pr := Preset(topoPreset)
+	chat, responses, anthropic, gemini := topoEndpoints(pr, models)
+	ids := topoModelIDs(models)
 	p := Provider{
 		ID:         topoProviderID(g.UserID, g.TokenID),
 		Name:       topoName(g),
 		Icon:       pr.Icon,
 		Preset:     pr.ID,
-		Chat:       pr.Chat,
-		Responses:  pr.Chat,
-		Anthropic:  pr.Anthropic,
-		Gemini:     pr.Anthropic + "/v1beta",
+		Chat:       chat,
+		Responses:  responses,
+		Anthropic:  anthropic,
+		Gemini:     gemini,
 		Website:    pr.Website,
 		KeysURL:    pr.KeysURL,
-		Models:     slices.Clone(models),
+		Models:     slices.Clone(ids),
 		ListOff:    true,
 		TopoGrant:  g.ID,
 		TopoDevice: g.DeviceID,
 		TopoUser:   g.UserID,
 		TopoToken:  g.TokenID,
-		TopoModels: slices.Clone(models),
+		TopoModels: slices.Clone(ids),
+		TopoAPIs:   topoAPIMap(models),
 	}
 	if pr.Catalog != "" {
 		p.Catalog = pr.Catalog
@@ -196,17 +217,16 @@ func newTopoProvider(g topo.Grant, models []string) Provider {
 
 // updateTopoProvider keeps what the user changed and refreshes the grant and
 // the models while the picks are still the ones the last import made.
-func updateTopoProvider(p Provider, g topo.Grant, models []string) Provider {
+func updateTopoProvider(p Provider, g topo.Grant, models []topoModel) Provider {
 	pr := Preset(topoPreset)
 	p.TopoGrant, p.TopoUser, p.TopoToken = g.ID, g.UserID, g.TokenID
 	p.TopoDevice = g.DeviceID
 	p.Preset = topoPreset
+	p.Chat, p.Responses, p.Anthropic, p.Gemini = topoEndpoints(pr, models)
 	for _, f := range []struct {
 		dst *string
 		src string
 	}{
-		{&p.Chat, pr.Chat}, {&p.Responses, pr.Chat},
-		{&p.Anthropic, pr.Anthropic}, {&p.Gemini, pr.Anthropic + "/v1beta"},
 		{&p.Website, pr.Website}, {&p.KeysURL, pr.KeysURL},
 	} {
 		if *f.dst == "" {
@@ -219,14 +239,19 @@ func updateTopoProvider(p Provider, g topo.Grant, models []string) Provider {
 	if p.Catalog == "" {
 		p.Catalog = pr.Catalog
 	}
+	p.TopoAPIs = topoAPIMap(models)
+	ids := topoModelIDs(models)
 	if !p.NoModels && (len(p.Models) == 0 || slices.Equal(normalModels(p.Models), normalModels(p.TopoModels))) {
-		p.Models = slices.Clone(models)
-		p.TopoModels = slices.Clone(models)
+		p.Models = slices.Clone(ids)
+	} else if !p.NoModels {
+		p.Models = slices.DeleteFunc(p.Models, func(id string) bool { return !slices.Contains(ids, id) })
+		p.NoModels = len(p.Models) == 0
 	}
+	p.TopoModels = ids
 	p.ListOff = true
 	// The grant signs; a key or balance token left in providers.json by
 	// hand is never sent and must not stay there.
-	p.Key, p.KeyName, p.KeyProtocol, p.KeyWeight, p.KeyPlan = "", "", "", 0, ""
+	p.Key, p.KeyName, p.KeyWeight, p.KeyPlan = "", "", 0, ""
 	p.Keys = nil
 	p.BalanceToken = ""
 	p.AccessKeyID, p.SecretAccessKey = "", ""
@@ -241,7 +266,7 @@ func updateTopoProvider(p Provider, g topo.Grant, models []string) Provider {
 
 // fetchTopoModels asks the official list with the grant's signature, never
 // a raw API key.
-func fetchTopoModels(ctx context.Context, grantID string) ([]string, error) {
+func fetchTopoModels(ctx context.Context, grantID string) ([]topoModel, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, topoModelsURL, nil)
 	if err != nil {
 		return nil, err
@@ -269,27 +294,21 @@ func fetchTopoModels(ctx context.Context, grantID string) ([]string, error) {
 	return models, nil
 }
 
-// topoModelsFrom reads the ids out of OpenAI's {"data":[{"id":…}]}, a
-// provider's {"models":[{"id":…}]}, or either as plain strings.
-func topoModelsFrom(b []byte) ([]string, error) {
+func topoModelsFrom(b []byte) ([]topoModel, error) {
 	var listed struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
-		Models []struct {
-			ID string `json:"id"`
-		} `json:"models"`
+		Data   []topoListedModel `json:"data"`
+		Models []topoListedModel `json:"models"`
 	}
 	if err := json.Unmarshal(b, &listed); err == nil {
-		var ids []string
+		var models []topoModel
 		for _, m := range listed.Data {
-			ids = append(ids, m.ID)
+			models = append(models, m.topoModel())
 		}
 		for _, m := range listed.Models {
-			ids = append(ids, m.ID)
+			models = append(models, m.topoModel())
 		}
-		if len(ids) > 0 {
-			return topoModelIDs(ids), nil
+		if models = topoModelList(models); len(models) > 0 {
+			return models, nil
 		}
 	}
 	var names struct {
@@ -297,25 +316,146 @@ func topoModelsFrom(b []byte) ([]string, error) {
 		Models []string `json:"models"`
 	}
 	if err := json.Unmarshal(b, &names); err == nil {
-		if ids := topoModelIDs(append(names.Data, names.Models...)); len(ids) > 0 {
-			return ids, nil
+		if models := topoModelsOfIDs(append(names.Data, names.Models...)); len(models) > 0 {
+			return models, nil
 		}
 	}
 	var plain []string
 	if err := json.Unmarshal(b, &plain); err == nil {
-		if ids := topoModelIDs(plain); len(ids) > 0 {
-			return ids, nil
+		if models := topoModelsOfIDs(plain); len(models) > 0 {
+			return models, nil
 		}
 	}
 	return nil, errors.New("topo's model list names no models")
 }
 
-func topoModelIDs(ids []string) []string {
-	var out []string
-	for _, id := range ids {
-		if id = strings.TrimSpace(id); id != "" && !slices.Contains(out, id) {
-			out = append(out, id)
+type topoListedModel struct {
+	ID      string   `json:"id"`
+	Support []string `json:"supported_endpoint_types"`
+}
+
+func (m topoListedModel) topoModel() topoModel {
+	out := topoModel{ID: strings.TrimSpace(m.ID)}
+	if len(m.Support) != 0 {
+		out.HasAPIs = true
+		out.APIs = topoAPIsFromTypes(m.Support)
+	}
+	return out
+}
+
+func topoModelList(models []topoModel) []topoModel {
+	var out []topoModel
+	seen := map[string]bool{}
+	for _, m := range models {
+		if m.ID == "" || seen[m.ID] {
+			continue
 		}
+		seen[m.ID] = true
+		out = append(out, m)
+	}
+	return out
+}
+
+func topoModelsOfIDs(ids []string) []topoModel {
+	var out []topoModel
+	for _, id := range ids {
+		if id = strings.TrimSpace(id); id != "" && !slices.ContainsFunc(out, func(m topoModel) bool { return m.ID == id }) {
+			out = append(out, topoModel{ID: id})
+		}
+	}
+	return out
+}
+
+func topoAPIsFromTypes(types []string) []Protocol {
+	out := make([]Protocol, 0, len(types))
+	for _, typ := range types {
+		var api Protocol
+		switch strings.ToLower(strings.TrimSpace(typ)) {
+		case "openai":
+			api = Chat
+		case "openai-response":
+			api = Responses
+		case "anthropic":
+			api = Anthropic
+		case "gemini":
+			api = Gemini
+		default:
+			continue
+		}
+		if !slices.Contains(out, api) {
+			out = append(out, api)
+		}
+	}
+	if len(out) > 1 && out[0] == Chat {
+		out = append(out[1:], Chat)
+	}
+	return out
+}
+
+func topoEndpoints(pr *PresetDef, models []topoModel) (chat, responses, anthropic, gemini string) {
+	used := topoUsedAPIs(models)
+	if used[Chat] {
+		chat = pr.Chat
+	}
+	if used[Responses] {
+		responses = pr.Chat
+	}
+	if used[Anthropic] {
+		anthropic = pr.Anthropic
+	}
+	if used[Gemini] {
+		gemini = pr.Anthropic + "/v1beta"
+	}
+	return chat, responses, anthropic, gemini
+}
+
+func topoUsedAPIs(models []topoModel) map[Protocol]bool {
+	used := map[Protocol]bool{}
+	every := false
+	for _, m := range models {
+		if !m.HasAPIs {
+			every = true
+			continue
+		}
+		for _, api := range m.APIs {
+			used[api] = true
+		}
+	}
+	if every {
+		return map[Protocol]bool{Chat: true, Responses: true, Anthropic: true, Gemini: true}
+	}
+	return used
+}
+
+func topoAPIMap(models []topoModel) map[string][]Protocol {
+	var out map[string][]Protocol
+	for _, m := range models {
+		if !m.HasAPIs {
+			continue
+		}
+		if out == nil {
+			out = map[string][]Protocol{}
+		}
+		out[m.ID] = slices.Clone(m.APIs)
+	}
+	return out
+}
+
+func cloneTopoAPIs(apis map[string][]Protocol) map[string][]Protocol {
+	if apis == nil {
+		return nil
+	}
+	out := make(map[string][]Protocol, len(apis))
+	for model, list := range apis {
+		out[model] = slices.Clone(list)
+	}
+	return out
+}
+
+func topoModelIDs(models []topoModel) []string {
+	out := make([]string, len(models))
+	for i, m := range models {
+		out[i] = m.ID
 	}
 	return out
 }

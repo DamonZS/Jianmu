@@ -6107,7 +6107,8 @@ function renderProviders(quiet) {
     row.dataset.id = p.id;
     const who = el("div", "who");
     const name = el("div", "name", p.name);
-    if (p.sponsored) name.append(el("span", "badge", t("sponsored")));
+    if (p.topo) name.append(el("span", "badge path via", t("Imported")));
+    else if (p.sponsored) name.append(el("span", "badge", t("sponsored")));
     if (p.off) name.append(el("span", "badge off", t("Switched off")));
     if (p.self) name.append(Object.assign(el("span", "badge" + (p.keepSelf ? "" : " off"), t("This jianmu")), { title: selfNote(p) }));
     if (p.move && p.move.state !== "plugin") name.append(deprecatedBadge());
@@ -6151,8 +6152,9 @@ function renderProviders(quiet) {
       key = el("span", "key acct acct-plan", bare && plan.length > 15 ? bare : plan);
       key.title = t("{agent} is signed in; its models are here for every other agent", { agent: p.account.agentName });
     } else if (p.topo) {
-      key = el("span", "key acct" + (p.ready ? "" : " none"), t(p.ready ? "Signed in" : "Sign in again"));
-      key.title = "拓扑 API";
+      const issue = !p.ready ? t("Sign in again") : !p.key.set ? t("Import again") : "";
+      key = el("span", "key " + (issue ? "none" : "on"), issue || p.key.masked);
+      key.title = (issue || t("API key {masked}", { masked: p.key.masked })) + " · 拓扑 API";
     } else if (p.vertex && !p.key.set) {
       // Vertex AI signs with the user's Google credentials, never a key;
       // the pill says which: the service account it acts as, else the
@@ -9315,7 +9317,8 @@ function drawEditor(p, presetID) {
     const h = el("div", "ehead");
     const copyOf = draft.copyOf && providers.providers.find((x) => x.id === draft.copyOf);
     h.append(icon(p?.icon || (copyOf && draft.icon) || pr?.icon || "generic"), el("b", "", p ? p.name : copyOf ? t("Copy of {name}", { name: copyOf.name }) : pr ? pr.name : t("Custom provider")));
-    if (pr?.kind === "partner") { if (partnerNote(pr)) h.append(el("span", "note", partnerNote(pr))); } else if (pr?.note) h.append(el("span", "note", t(pr.note)));
+    if (p?.topo) h.append(el("span", "badge path via", t("Imported")));
+    else if (pr?.kind === "partner") { if (partnerNote(pr)) h.append(el("span", "note", partnerNote(pr))); } else if (pr?.note) h.append(el("span", "note", t(pr.note)));
     h.append(el("span", "grow"));
     // a region's own page (Tencent Cloud's), following the region picked
     // below; a partner's /go link is named by where it goes (siteHost)
@@ -9666,7 +9669,14 @@ function drawEditor(p, presetID) {
 
   // null, not false, with no key (willz)
   const copied = (!p && draft.copyOf && providers.providers.find((x) => x.id === draft.copyOf)) || null;
-  const key = input(draft.key || "", p?.key.set ? t("{masked} · paste a new key to replace it", { masked: p.key.masked }) : copied?.key.set ? t("{masked} · {name}'s key, or paste another", { masked: copied.key.masked, name: copied.name }) : t(pr?.keyHint || (pr?.noKey || p?.key.optional ? "optional for local servers" : "paste an API key")), "password");
+  const topo = !!p?.topo;
+  const key = topo
+    ? input(p.key.set ? p.key.masked : "", t("Import again"))
+    : input(draft.key || "", p?.key.set ? t("{masked} · paste a new key to replace it", { masked: p.key.masked }) : copied?.key.set ? t("{masked} · {name}'s key, or paste another", { masked: copied.key.masked, name: copied.name }) : t(pr?.keyHint || (pr?.noKey || p?.key.optional ? "optional for local servers" : "paste an API key")), "password");
+  if (topo) {
+    key.readOnly = true;
+    key.classList.add("topo-key");
+  }
   // many keys pasted at once (361 on Discord): the first is the key, the others its accounts
   const keyCount = el("span", "hint key-count");
   const countKeys = () => {
@@ -9674,7 +9684,7 @@ function drawEditor(p, presetID) {
     keyCount.textContent = n > 1 ? t("{n} keys", { n }) : "";
     keyCount.title = n > 1 ? t("The first is tried first; the other {n} are added to its accounts", { n: n - 1 }) : "";
   };
-  key.oninput = () => { draft.key = key.value; countKeys(); };
+  if (!topo) key.oninput = () => { draft.key = key.value; countKeys(); };
   // a pasted curl command fills the form (@mark_li21 on X)
   const fromCurl = (e) => {
     const c = curlOf(e.clipboardData?.getData("text") || "");
@@ -9695,7 +9705,7 @@ function drawEditor(p, presetID) {
   };
   // not fromCurl itself: an on-handler giving back false cancels the paste
   if (url) url.onpaste = (e) => { fromCurl(e); };
-  key.onpaste = (e) => {
+  if (!topo) key.onpaste = (e) => {
     if (fromCurl(e)) return;
     const keys = splitKeys(e.clipboardData?.getData("text") || "");
     if (keys.length < 2) return;
@@ -9704,29 +9714,31 @@ function drawEditor(p, presetID) {
     key.value = draft.key = keys.join(", ");
     countKeys();
   };
-  countKeys();
-  key.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter" && isNew) save(); else if (e.key === "Escape") cancelEdit(); };
+  if (!topo) countKeys();
+  key.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter" && isNew && !topo) save(); else if (e.key === "Escape") cancelEdit(); };
   const side = el("div", "side");
   side.append(keyCount);
-  const eye = el("button", "text", t("Show"));
-  let revealed = false; // the saved key is in the box, not a draft
-  eye.onclick = async () => {
-    if (key.type === "password") {
-      if (!key.value && p?.key.set) {
-        try { key.value = (await api("provider/key", { id: p.id })).key; revealed = true; } catch (e) { statusErr(e); return; }
+  if (!topo) {
+    const eye = el("button", "text", t("Show"));
+    let revealed = false; // the saved key is in the box, not a draft
+    eye.onclick = async () => {
+      if (key.type === "password") {
+        if (!key.value && p?.key.set) {
+          try { key.value = (await api("provider/key", { id: p.id })).key; revealed = true; } catch (e) { statusErr(e); return; }
+        }
+        key.type = "text"; eye.textContent = t("Hide");
+      } else {
+        if (revealed && !draft.key) key.value = "";
+        revealed = false;
+        key.type = "password"; eye.textContent = t("Show");
       }
-      key.type = "text"; eye.textContent = t("Hide");
-    } else {
-      if (revealed && !draft.key) key.value = "";
-      revealed = false;
-      key.type = "password"; eye.textContent = t("Show");
-    }
-  };
-  side.append(eye);
+    };
+    side.append(eye);
+  }
   const keysUrl = p?.keysUrl || pr?.keysUrl;
   // the link follows the plan picked: a region's keysUrl goes with its
   // endpoints, and one without falls back to the preset's own page
-  if (keysUrl) {
+  if (keysUrl && !topo) {
     const b = el("button", "link", t("Get a key ↗"));
     b.onclick = () => {
       if (pr?.kind === "partner") countPartner("keys", [pr.id]);
@@ -9736,6 +9748,7 @@ function drawEditor(p, presetID) {
   }
   const keyWrap = el("div", "pair");
   keyWrap.append(key, side);
+  if (topo) keyWrap.append(keyProtocolPicker(p, "topo", p.key.protocol));
   // Vertex AI: no key, the user's Google Cloud project's token
   const vertex = p ? !!p.vertex : !!pr?.vertex;
   let vertexProject = null;
@@ -9766,7 +9779,9 @@ function drawEditor(p, presetID) {
   if (p?.keyList?.filter((k) => k.on).length > 1) ed.append(...renderRouting(p));
   else if (vertex) ed.append(...vertexFields());
   // keys are replaced in Accounts; the box is for no key yet (Kylin_Cloud on X)
-  else if (!p?.keyList?.length) ed.append(...field(t("API key"), keyWrap, isNew ? t("Kept in ~/.config/jianmu/providers.json, readable by you alone. Nothing is read from your shell.") : ""));
+  else if (!p?.keyList?.length) ed.append(...field(t("API key"), keyWrap, topo
+    ? t(p.key.set ? "Managed by Jianmu. Reimport from Topo API to update the key." : "Reimport from Topo API to save the key on this device.")
+    : isNew ? t("Kept in ~/.config/jianmu/providers.json, readable by you alone. Nothing is read from your shell.") : ""));
 
   // blank, the preset's (treeman_26897)
   if (remoteNew) {
@@ -10127,14 +10142,15 @@ function drawEditor(p, presetID) {
     const row = field(t("Endpoints"), ebox, "");
     refreshEndpoints = () => {
       const base = p || pr || {};
-      const src = { chat: draft.chat || base.chat || "", responses: draft.responses || base.responses || "", anthropic: draft.anthropic || base.anthropic || "", decide: (pr && !pr.decide ? draft.decide ?? base.decide : base.decide) || "" };
+      const src = { chat: draft.chat || base.chat || "", responses: draft.responses || base.responses || "", anthropic: draft.anthropic || base.anthropic || "", gemini: draft.gemini || base.gemini || "", decide: (pr && !pr.decide ? draft.decide ?? base.decide : base.decide) || "" };
       // Vertex AI's, from its project and location, once one is typed
       if (vertex) {
         src.gemini = vertexBase(draft.vertex, !!(draft.key || "").trim() || !!p?.key?.set);
         for (const x of row) x.hidden = !src.gemini;
       }
       Object.assign(src, address && movedURLs(draft));
-      ebox.replaceChildren(renderEndpoints(p, src));
+      const protocol = p?.topo && p.key.protocol;
+      ebox.replaceChildren(renderEndpoints(p, protocol ? { [protocol]: src[protocol] || respellURL(p.keyBase, protocol) } : src));
     };
     refreshEndpoints();
     ed.append(...row);
@@ -10226,14 +10242,14 @@ function drawEditor(p, presetID) {
     del.onclick = () => providerAction("delete", { id: p.id }, t("{name} removed", { name: p.name }));
     bar.append(del);
   }
-  if (p && pr) {
+  if (p && pr && !topo) {
     // another key of the vendor, or the same key for another workspace
     const more = el("button", "text", t("Add another {name}", { name: pr.name }));
     more.title = vertex ? t("One more {name} provider, with its own project, credentials, headers and models", { name: pr.name }) : t("One more {name} provider, with its own key, headers and models", { name: pr.name });
     more.onclick = () => { editing = { preset: pr.id }; draft = null; renderProviders(); };
     bar.append(more);
   }
-  if (p) {
+  if (p && !topo) {
     const dup = el("button", "text", t("Duplicate"));
     dup.title = vertex ? t("A new provider with {name}'s project, credentials, headers and models, to change before adding", { name: p.name }) : t("A new provider with {name}'s URLs, key, headers, models and balance settings, to change before adding", { name: p.name });
     dup.onclick = () => duplicateProvider(p);
@@ -12087,7 +12103,8 @@ function renderModels(p) {
   const rename = el("button", "text action" + (naming === p.id ? " on" : ""), t("Model settings"));
   rename.title = t("Rename the models agents see, set what each costs at this provider, or offer fewer of their reasoning levels");
   rename.onclick = () => { naming = naming === p.id ? null : p.id; rename.classList.toggle("on", naming === p.id); drawNames(); };
-  foot.append(add, addOne, refresh);
+  foot.append(add, addOne);
+  if (!p.topo) foot.append(refresh);
   if (noTest) { testAll.disabled = true; testAll.title = testAll.dataset.tip = noTest; }
   foot.append(testAll);
   foot.append(rename);
@@ -12121,7 +12138,7 @@ function renderModels(p) {
   if (!decideOnly(p)) box.append(tk);
   // the vendor's list never asked for (axelburks on Discord: Ark's names
   // models by ids that can't be asked for): only the ids added are served
-  if (p.takesListOff) {
+  if (p.takesListOff && !p.topo) {
     const [ltk, lcb] = tick(t("Fetch the model list"), !draft.listOff);
     ltk.classList.add("list-on");
     const showFetch = () => { refresh.hidden = !!draft.listOff; if (forget) forget.hidden = !!draft.listOff; };
@@ -14869,8 +14886,7 @@ function renderKeyAccounts(p) {
       row.classList.add("resting");
     }
     if (k.on && several) row.append(keyWeight(p, k, weightOf(k), weights));
-    const proto = protoPicker(p, k.protocol, (v) => accountAction("keys/protocol", { id: p.id, ref: k.id, protocol: v }));
-    if (proto) row.append(proto);
+    if (!p.vertex && !decideOnly(p)) row.append(keyProtocolPicker(p, k.id, k.protocol));
     const plan = planPicker(p, k, several);
     if (plan) row.append(plan);
     // set to a protocol the provider has no URL for (#1702): the gateway
@@ -15164,29 +15180,38 @@ const keyFail = (r) => r.why === "quota" && r.rate ? KEY_FAIL.rate : KEY_FAIL[r.
 // protoPicker: which protocol a key works with. Some relays hand out one
 // key for Anthropic and another for OpenAI; a key set to one is used on
 // that endpoint only, and the gateway sends each request to the key that
-// suits it. Only offered when the provider has more than one endpoint.
+// suits it.
 const PROTO_OPTS = [
-  { v: "", pill: "Any protocol", name: "Any protocol", note: "Used on every endpoint" },
-  { v: "anthropic", pill: "Anthropic", name: "Anthropic", note: "Messages API · Claude Code, Claude" },
-  { v: "chat", pill: "Chat", name: "Chat Completions", note: "OpenAI API · GPT models, most agents" },
-  { v: "responses", pill: "Responses", name: "Responses", note: "OpenAI Responses API · Codex" },
-  { v: "gemini", pill: "Gemini", name: "Gemini", note: "Gemini API (generateContent) · Gemini CLI, Gemini models" },
-];
+  { v: "", name: "Automatic", note: "Used on every endpoint" },
+  { v: "anthropic", name: "Anthropic", note: "Messages API · Claude Code, Claude" },
+  { v: "chat", name: "OpenAI compatible", note: "Chat Completions" },
+  { v: "responses", pill: "Responses", name: "OpenAI Responses", note: "OpenAI Responses API · Codex" },
+  { v: "gemini", name: "Gemini compatible", note: "Gemini API (generateContent) · Gemini CLI, Gemini models" },
+].map((o) => ({ pill: o.name, ...o }));
 
 // keyLacksURL is the protocol a key is set to when its provider has no URL
 // for it (the pill's own name), else "".
 function keyLacksURL(p, k) {
-  if (!["anthropic", "chat", "responses", "gemini"].includes(k.protocol) || p[k.protocol]) return "";
+  if (p.keyBase || !["anthropic", "chat", "responses", "gemini"].includes(k.protocol) || p[k.protocol]) return "";
   return t(PROTO_OPTS.find((o) => o.v === k.protocol).pill);
+}
+
+function keyProtocolPicker(p, ref, protocol) {
+  return protoPicker(p, protocol, async (value) => {
+    if (!await accountAction("keys/protocol", { id: p.id, ref, protocol: value })) renderProviders();
+  });
 }
 
 // protoPicker is the key row's protocol badge; clicking it drops a small menu
 // that says what each choice is for.
 function protoPicker(p, value, onChange) {
   value = value || "";
-  const have = ["anthropic", "chat", "responses", "gemini"].filter((x) => p[x]);
-  if (have.length < 2 && !value) return null;
-  return pickPill(PROTO_OPTS.filter((o) => !o.v || have.includes(o.v) || o.v === value), value, "", "Some relays give out a key per protocol. Set it here and the gateway sends each request to the key that fits: Claude models to the Anthropic key, GPT models to the OpenAI one.", undefined, onChange);
+  const options = PROTO_OPTS.filter((o) => !o.v || p.keyBase || p[o.v] || o.v === value);
+  const picker = pickPill(options, value, "", "Protocol this key speaks", undefined, onChange);
+  picker.classList.add("key-protocol");
+  picker.setAttribute("aria-haspopup", "menu");
+  picker.setAttribute("aria-expanded", "false");
+  return picker;
 }
 
 // planPicker is the key row's plan badge, for a vendor whose plans take

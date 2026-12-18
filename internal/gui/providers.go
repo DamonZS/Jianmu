@@ -26,6 +26,7 @@ import (
 	"github.com/DamonZS/Jianmu/internal/plugin"
 	"github.com/DamonZS/Jianmu/internal/provider"
 	"github.com/DamonZS/Jianmu/internal/settings"
+	"github.com/DamonZS/Jianmu/internal/topo"
 	"github.com/DamonZS/Jianmu/internal/update"
 	"github.com/DamonZS/Jianmu/internal/upstream"
 	"github.com/DamonZS/Jianmu/internal/usage"
@@ -311,6 +312,7 @@ type providerJSON struct {
 		Set      bool   `json:"set"`
 		Masked   string `json:"masked"`
 		Optional bool   `json:"optional"`
+		Protocol string `json:"protocol,omitempty"`
 	} `json:"key"`
 	// AnonKey is the key Add another key adds when nothing is pasted
 	// (provider.AnonymousKey: OpenCode Zen's public, #1795), while the
@@ -450,7 +452,8 @@ type providerJSON struct {
 	ListError string             `json:"listError,omitempty"`
 	Agents    []providerAgent    `json:"agents"` // detected agents, current ones flagged
 	Sponsored bool               `json:"sponsored"`
-	KeyList   []provider.KeyInfo `json:"keyList"`           // its keys, in the order requests try them
+	KeyList   []provider.KeyInfo `json:"keyList"` // its keys, in the order requests try them
+	KeyBase   string             `json:"keyBase,omitempty"`
 	Account   *accountJSON       `json:"account,omitempty"` // a signed-in agent, see provider.Account
 	// Move is where a built-in subscription stands with the community
 	// plugin that can run it (provider.Move): set for those that have one
@@ -946,6 +949,11 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 	out.Topo = p.IsTopo()
 	out.Key.Set = p.Key != ""
 	out.Key.Masked = provider.Mask(p.Key)
+	if out.Topo {
+		out.Key.Protocol = string(p.KeyProtocol)
+		out.Key.Masked = topo.MaskedImportKey(p.TopoGrant)
+		out.Key.Set = out.Key.Masked != ""
+	}
 	out.ProxyGone = provider.ProxyGone(p)
 	if provider.BuiltinRetired(p.ID) {
 		// only its plugin's row is listed now: built-in accounts not moved
@@ -962,6 +970,9 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 		out.AnonKey = anon
 	}
 	out.KeyList = p.KeyList()
+	if out.Topo || len(out.KeyList) > 0 {
+		out.KeyBase = p.KeyBase()
+	}
 	if out.KeyList == nil {
 		out.KeyList = []provider.KeyInfo{}
 	}
@@ -1123,7 +1134,7 @@ func providerInfoWith(p provider.Provider, ls provider.Listing, agents []agentUs
 			j.API = string(api)
 		}
 		for _, a := range p.ListedAPIs(m.ID) {
-			if slices.Contains(provider.Protocols, a) {
+			if slices.Contains(provider.Protocols, a) || p.IsTopo() && a == provider.Gemini {
 				j.Auto = append(j.Auto, string(a))
 			}
 		}

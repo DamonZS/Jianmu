@@ -32,6 +32,7 @@ import (
 	"github.com/DamonZS/Jianmu/internal/netproxy"
 	"github.com/DamonZS/Jianmu/internal/settings"
 	"github.com/DamonZS/Jianmu/internal/steady"
+	"github.com/DamonZS/Jianmu/internal/topo"
 )
 
 // Protocol is a wire API jianmu can speak to an upstream.
@@ -77,7 +78,8 @@ type Provider struct {
 	// TopoModels are the models the last import found, so a re-import
 	// refreshes picks the user hasn't touched and keeps the ones they
 	// narrowed.
-	TopoModels []string `json:"topoModels,omitempty"`
+	TopoModels []string              `json:"topoModels,omitempty"`
+	TopoAPIs   map[string][]Protocol `json:"topoAPIs,omitempty"`
 
 	// AccessKeyID and SecretAccessKey are a Volcengine account's access
 	// key (TakesVolcAccessKey), what Ark tells its Coding or Agent Plan's
@@ -988,6 +990,7 @@ func (p Provider) clone() Provider {
 	p.Fallback = slices.Clone(p.Fallback)
 	p.Models = slices.Clone(p.Models)
 	p.TopoModels = slices.Clone(p.TopoModels)
+	p.TopoAPIs = cloneTopoAPIs(p.TopoAPIs)
 	p.PickedFrom = slices.Clone(p.PickedFrom)
 	p.Delisted = slices.Clone(p.Delisted)
 	p.AutoInclude = slices.Clone(p.AutoInclude)
@@ -1376,7 +1379,11 @@ func Save(p Provider) error {
 			if p.TopoGrant == "" {
 				p.TopoGrant = was.TopoGrant
 				p.TopoDevice = was.TopoDevice
+				p.KeyProtocol = was.KeyProtocol
+				p.Chat, p.Responses, p.Anthropic, p.Gemini = was.Chat, was.Responses, was.Anthropic, was.Gemini
+				p.TopoAPIs = cloneTopoAPIs(was.TopoAPIs)
 			}
+			p.Key, p.Keys = "", nil
 			if p.TopoUser == 0 {
 				p.TopoUser = was.TopoUser
 			}
@@ -1797,9 +1804,11 @@ func Delete(id string) error {
 	}
 	keep := f.Providers[:0]
 	found := false
+	var grantID string
 	for _, p := range f.Providers {
 		if p.ID == id {
 			found = true
+			grantID = p.TopoGrant
 			// its calls stay its own, not a provider's added later under
 			// its id (cybercaius on Discord)
 			f.Deleted = append(f.Deleted, Deleted{ID: p.ID, Name: p.Name, Icon: p.Icon, At: time.Now(), Was: slices.Clone(p.Was), Gave: slices.Clone(p.Gave)})
@@ -1813,6 +1822,9 @@ func Delete(id string) error {
 	f.Providers = keep
 	if err := store(f); err != nil {
 		return err
+	}
+	if grantID != "" {
+		return topo.ForgetImportKey(grantID)
 	}
 	// its StepFun sign-in goes with it, not to a provider added later
 	// under the same id
@@ -2353,6 +2365,12 @@ func (p Provider) Native(model string) Protocol {
 		case "claude", "devin":
 			return ""
 		}
+	}
+	if p.IsTopo() {
+		if protos := p.ModelProtocols(model); len(protos) > 0 {
+			return protos[0]
+		}
+		return ""
 	}
 	apis := p.APIs(model)
 	var out []Protocol

@@ -137,6 +137,9 @@ func (p Provider) APIs(model string) []Protocol { return p.apisAmong(p.Speaks(),
 
 // apisAmong is APIs with the protocols p speaks found already.
 func (p Provider) apisAmong(speaks []Protocol, model string) []Protocol {
+	if p.KeyProtocol != "" && (p.keyView || p.IsTopo()) {
+		return []Protocol{p.KeyProtocol}
+	}
 	// the one the user said it is asked on, whatever the list says
 	if proto, ok := p.apiSet(model); ok {
 		if proto, ok := p.modelAPIAmong(len(speaks), proto); ok {
@@ -149,6 +152,11 @@ func (p Provider) apisAmong(speaks []Protocol, model string) []Protocol {
 // ListedAPIs are the APIs model is served on as its vendor says, whatever
 // the user set: what APIs gives with nothing set (the editor's Auto).
 func (p Provider) ListedAPIs(model string) []Protocol {
+	if p.IsTopo() {
+		if apis, ok := p.TopoAPIs[model]; ok {
+			return slices.Clone(apis)
+		}
+	}
 	if p.IsPlugin() {
 		return p.pluginAPIs(model)
 	}

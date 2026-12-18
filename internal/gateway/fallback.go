@@ -401,6 +401,9 @@ func perKeyEvery(p provider.Provider, model string, from provider.Protocol) (out
 	if _, off := provider.ModelDisabled(p.ID, model); off || provider.DisabledUnknown() {
 		return nil, nil, nil, nil // the user disabled it (#1867): never planned, a fallback no more than the model asked
 	}
+	if p.IsTopo() && p.KeyProtocol != "" {
+		p = p.WithKey(provider.KeyAccount{Protocol: p.KeyProtocol})
+	}
 	if p.Account != nil {
 		// an account at its usage cap is used up for routing until the
 		// window it filled renews: never tried, so groups, fallbacks and
@@ -449,9 +452,9 @@ func perKeyEvery(p provider.Provider, model string, from provider.Protocol) (out
 		return nil, nil, nil, barred
 	}
 	if len(on) == 0 {
-		// every key is set to a protocol the provider has no URL for (or
-		// it has none on): the provider as it is, on the URLs it has,
-		// marked so Routing says so rather than sending it there quietly
+		if noURL != "" {
+			p = p.WithKey(provider.KeyAccount{Protocol: noURL})
+		}
 		return []candidate{{p: p, model: model, rest: p.ID, noURL: noURL}}, nil, nil, nil
 	}
 	for _, k := range on {

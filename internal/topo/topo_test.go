@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -410,6 +411,57 @@ func TestClaimCompleteAndAck(t *testing.T) {
 	defer mu.Unlock()
 	if len(completeBodies) != 1 || completeBodies[0]["status"] != "failed" {
 		t.Fatalf("complete bodies %v", completeBodies)
+	}
+}
+
+func TestImportedKeySurvivesRestartAndSignsGrant(t *testing.T) {
+	const testKey = "sk-fake-import-1234"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case "/imports/job/claim":
+			if decodeBody(t, req)["include_key"] != true {
+				t.Error("missing key import request")
+			}
+			writeJSON(w, 200, `{"success":true,"data":{"id":"grant","token_id":3,"user_id":7,"name":"demo","api_key":"`+testKey+`"}}`)
+		case "/grants/grant/token":
+			mac := hmac.New(sha256.New, []byte(testKey))
+			mac.Write([]byte(req.Header.Get("DPoP")))
+			if req.Header.Get("X-Jianmu-Key-Proof") != base64.RawURLEncoding.EncodeToString(mac.Sum(nil)) {
+				t.Error("missing or incorrect per-request key proof")
+			}
+			writeJSON(w, 200, `{"success":true,"data":{"access_token":"relay-demo","expires_in":600}}`)
+		case "/logout":
+			writeJSON(w, 200, `{"success":true}`)
+		default:
+			t.Errorf("unexpected request %s", req.URL.Path)
+		}
+	}))
+	defer server.Close()
+	client := testSDK(server.URL)
+	seed(t, client, "acc1", "ref1", time.Now().Add(time.Hour))
+	ctx := context.Background()
+	grant, err := client.claim(ctx, "job")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(grant)
+	if err != nil || strings.Contains(string(payload), testKey) {
+		t.Fatal("provider grant must not expose the secret")
+	}
+	restarted := testSDK(server.URL)
+	restarted.store = client.store
+	if restarted.maskedImportKey(grant.ID) != "sk-f…1234" {
+		t.Fatal("missing masked API key after restart")
+	}
+	relay, _ := http.NewRequest(http.MethodPost, "https://api.toporeduce.cn/v1/responses", nil)
+	if err := restarted.signRelay(ctx, relay, grant.ID); err != nil {
+		t.Fatal(err)
+	}
+	if relay.Header.Get("Authorization") != "DPoP relay-demo" || relay.Header.Get("X-Jianmu-Key-Proof") != "" {
+		t.Fatal("unexpected model request authorization")
+	}
+	if err := restarted.logout(ctx); err != nil || restarted.maskedImportKey(grant.ID) != "" {
+		t.Fatal("logout did not remove the imported key")
 	}
 }
 

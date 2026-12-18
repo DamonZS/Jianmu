@@ -13,13 +13,6 @@ import (
 	"github.com/DamonZS/Jianmu/internal/testenv"
 )
 
-// A key set to Responses on a provider with only a Chat URL (#1702,
-// edussss: one key, Responses picked, the address typed in the
-// OpenAI-compatible field only) has no endpoint of its own. The request
-// still goes out on the Chat URL the provider has, as before, but the
-// routing trace marks the provider with the protocol it lacks, so Routing
-// says why it went to /v1/chat/completions. A key set to Any beside it is
-// used as ever and nothing is marked.
 func TestKeyForAProtocolWithNoURLIsSaid(t *testing.T) {
 	testenv.SetHome(t, t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -43,10 +36,10 @@ func TestKeyForAProtocolWithNoURLIsSaid(t *testing.T) {
 		noURL provider.Protocol
 		want  string
 	}{
-		{"the reporter's: one key, Responses", nil, provider.Responses, "/v1/chat/completions k-resp"},
+		{"no matching endpoint", nil, provider.Responses, ""},
 		{"a key for Any beside it", []provider.KeyAccount{{Key: "k-any"}}, "", "/v1/chat/completions k-any"},
 	} {
-		p := provider.Provider{ID: "relay", Name: "Relay", Chat: srv.URL + "/v1", Models: []string{"gpt-5.5"},
+		p := provider.Provider{ID: "relay", Name: "Relay", Preset: "relay", Chat: srv.URL + "/v1", Models: []string{"gpt-5.5"},
 			Key: "k-resp", KeyProtocol: provider.Responses, Keys: c.keys}
 		if err := provider.Save(p); err != nil {
 			t.Fatal(err)
@@ -58,7 +51,11 @@ func TestKeyForAProtocolWithNoURLIsSaid(t *testing.T) {
 		got := seen
 		seen = nil
 		mu.Unlock()
-		if rec.Code != 200 || len(got) != 1 || got[0] != c.want {
+		if c.want == "" {
+			if rec.Code < 400 || len(got) != 0 {
+				t.Fatalf("missing endpoint: %d, upstream saw %v", rec.Code, got)
+			}
+		} else if rec.Code != 200 || len(got) != 1 || got[0] != c.want {
 			t.Fatalf("%s: %d %s, upstream saw %v", c.name, rec.Code, rec.Body.String(), got)
 		}
 		routes := s.Trace(context.Background(), 0, 0).Routes

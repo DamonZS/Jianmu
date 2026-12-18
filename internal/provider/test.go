@@ -52,6 +52,9 @@ type Result struct {
 // serves, signed with a key made for it and asking for a model that key
 // sees, and reports what came back.
 func (p Provider) Test(ctx context.Context) []Result {
+	if p.IsTopo() && p.KeyProtocol != "" {
+		p = p.WithKey(p.first())
+	}
 	ctx = withUnreached(p.ownRequests(p.Via(ctx), probelog.KindTest))
 	if p.DecideOnly() {
 		return p.testDecide(ctx)
@@ -85,7 +88,13 @@ func (p Provider) Test(ctx context.Context) []Result {
 		return []Result{q.testTranslated(p.loggedAs(ctx, q), model)}
 	}
 	var out []Result
-	for _, proto := range p.Speaks() {
+	protos := p.Speaks()
+	for _, key := range p.KeysOn() {
+		if key.Protocol != "" && !slices.Contains(protos, key.Protocol) && p.WithKey(key).Base(key.Protocol) != "" {
+			protos = append(protos, key.Protocol)
+		}
+	}
+	for _, proto := range protos {
 		if p.IsVertex() && (proto == Chat || proto == Anthropic) {
 			// a partner model, and Claude, answer only once the project
 			// has turned them on in Model Garden: the provider is tested
@@ -374,6 +383,9 @@ func tinyDrawing(q Provider, model string) (url, body string) {
 // on the endpoint it's served on and with a key that sees it: whether each
 // answers, not only whether the vendor does. Results are in models' order.
 func (p Provider) TestModels(ctx context.Context, models []string) []Result {
+	if p.IsTopo() && p.KeyProtocol != "" {
+		p = p.WithKey(p.first())
+	}
 	ctx = withUnreached(p.ownRequests(p.Via(ctx), probelog.KindTest))
 	out := make([]Result, len(models))
 	sem := make(chan struct{}, 4)
@@ -461,7 +473,7 @@ func (p Provider) testOne(ctx context.Context, model string) Result {
 		return p.testTranslated(ctx, model)
 	}
 	var protos []Protocol
-	for _, pr := range p.Speaks() {
+	for _, pr := range p.ModelProtocols(model) {
 		if pr == Chat || pr == Responses || pr == Anthropic || pr == Gemini {
 			protos = append(protos, pr)
 		}
@@ -492,6 +504,12 @@ func (p Provider) testOne(ctx context.Context, model string) Result {
 	}
 	// a key made for that endpoint, else one made for any, that sees it
 	q, ok := p.keySeeing(proto, model)
+	if !ok && !draws && retrievalOf(model) == "" {
+		keys, _, _, _ := p.KeysFor(model, nil)
+		if len(keys) > 0 {
+			q, proto, ok = p.WithKey(keys[0].KeyAccount), keys[0].Protocol, true
+		}
+	}
 	if !ok {
 		return Result{Protocol: proto, Model: model, Error: "no key that's on sees this model"}
 	}
@@ -967,6 +985,9 @@ func probeOnce(ctx context.Context, p Provider, proto Protocol, url string, body
 	}
 	var tries []try
 	send := func(q *http.Request) (*http.Response, error) {
+		if err := p.SignTopo(ctx, q); err != nil {
+			return nil, err
+		}
 		t := try{url: q.URL.String(), start: time.Now()}
 		res, err := p.Do(http.DefaultClient, q)
 		if t.err = err; err == nil {

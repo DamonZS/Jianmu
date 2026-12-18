@@ -41,6 +41,19 @@ const relay = {
   models: [{ id: "model-a", name: "Model A", on: true }], agents: [], fallback: [], headers: {},
   key: { set: true, masked: "sk-…one" }, keyList: [], balanceToken: { takes: false, set: false }, proxy: "", ready: true,
 };
+const topoPreset = {
+  id: "toporeduce", name: "拓扑API", icon: "generic", kind: "relay", added: true,
+  chat: "https://api.toporeduce.cn/v1", anthropic: "https://api.toporeduce.cn", website: "https://toporeduce.cn", keysUrl: "https://api.toporeduce.cn",
+};
+const topoRow = (id, name, key) => ({
+  id, name, icon: "generic", preset: "toporeduce", topo: true,
+  chat: "https://relay.toporeduce.cn/v1", responses: "https://relay.toporeduce.cn/responses/v1",
+  anthropic: "https://relay.toporeduce.cn", gemini: "https://relay.toporeduce.cn/v1beta", catalog: "", host: "relay.toporeduce.cn",
+  models: [{ id: "gpt-5.1", name: "gpt-5.1", on: true }], agents: [], fallback: [], headers: {},
+  key, keyBase: "https://api.toporeduce.cn", keyList: [], balanceToken: { takes: false, set: false }, proxy: "", ready: true,
+});
+const topo = topoRow("toporeduce-u7-t9", "拓扑API", { set: true, masked: "sk-…9f2a" });
+const topoOld = topoRow("toporeduce-u7-t8", "拓扑API · old", { set: false, masked: "", optional: true });
 
 function serve(lang, web, provs, pres, posts) {
   const providers = { providers: provs, presets: pres, excluded: [], gateway: { running: true, window: true } };
@@ -51,6 +64,12 @@ function serve(lang, web, provs, pres, posts) {
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
     if (url.pathname === "/api/state") return json({ agents: [], profiles: [], settings: { lang, theme: "light" } });
     if (url.pathname === "/api/providers") return json(providers);
+    if (url.pathname === "/api/keys/protocol") {
+      const body = route.request().postDataJSON();
+      posts.push({ action: "protocol", body });
+      providers.providers = providers.providers.map((p) => p.id === body.id ? { ...p, key: { ...p.key, protocol: body.protocol } } : p);
+      return json(providers);
+    }
     if (url.pathname === "/api/groups") return json({ groups: [] });
     if (url.pathname.startsWith("/api/provider/") && route.request().method() === "POST") {
       const action = url.pathname.slice("/api/provider/".length);
@@ -79,6 +98,7 @@ const words = {
     adc: "Google ADC", needsProject: "needs a project", noKey: ["no key", "needs a key"],
     as: `Signed as the service account ${SA}, with your Google credentials`, signed: "Signed with your Google credentials",
     adcLong: "Application Default Credentials", open: "Open the row and give your Google Cloud project's id",
+    importAgain: "Import again", topoKey: "API key sk-…9f2a", testModels: "Test models",
   },
   zh: {
     labels: ["项目 ID", "位置", "凭据文件", "服务账号"], key: "API 密钥", endpoints: "端点",
@@ -92,6 +112,7 @@ const words = {
     adc: "Google 默认凭据", needsProject: "需要项目", noKey: ["无需密钥", "需要密钥"],
     as: `使用你的 Google 凭据，以服务账号 ${SA} 的身份签名`, signed: "使用你的 Google 凭据签名",
     adcLong: "应用默认凭据", open: "展开这一行并填写你的 Google Cloud 项目 ID",
+    importAgain: "重新导入", topoKey: "API 密钥 sk-…9f2a", testModels: "测试模型",
   },
 };
 const FIELDS = ["vertex-project", "vertex-location", "vertex-credentials", "vertex-impersonate"];
@@ -351,6 +372,69 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.deepEqual(pills["google-vertex-4"], { cls: "key none", text: w.needsProject, title: `${w.needsProject} · ${w.open}`, cut: false });
       assert.equal(pills.relay.text, "sk-…one");
       for (const id of ["google-vertex", "google-vertex-2", "google-vertex-3", "google-vertex-4"]) assert(!w.noKey.includes(pills[id].text), id);
+      assert.deepEqual(errors, []);
+    });
+
+    test(`${engine} ${lang}: an imported topo provider shows its masked key and its own endpoints`, async (t) => {
+      const { page, errors, posts } = await start(t, lang, "topo", [topo, topoOld, relay], [...presets(true), topoPreset]);
+      await page.locator(".row.provider .key").first().waitFor();
+      const pills = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".row.provider")].map((r) => {
+        const k = r.querySelector(".key");
+        return [r.dataset.id, { cls: k.className, text: k.textContent, title: k.title }];
+      })));
+      assert.deepEqual(pills[topo.id], { cls: "key on", text: "sk-…9f2a", title: `${w.topoKey} · 拓扑 API` });
+      assert.deepEqual(pills[topoOld.id], { cls: "key none", text: w.importAgain, title: `${w.importAgain} · 拓扑 API` });
+
+      await page.locator(`.row.provider[data-id="${topo.id}"]`).click();
+      const ed = page.locator(".editor");
+      const box = ed.locator("input.topo-key");
+      await box.waitFor();
+      assert.equal(await box.inputValue(), "sk-…9f2a");
+      assert.equal(await box.evaluate((e) => e.readOnly), true);
+      assert.equal(await ed.locator('input[type="password"]:not(.proxy-credential)').count(), 0);
+      assert.equal(await box.locator("xpath=..").locator(".side button").count(), 0, "no Show");
+      assert.match(await ed.textContent(), /Managed by Jianmu|由建木保管/);
+      const endpoints = [topo.chat, topo.responses, topo.anthropic, topo.gemini];
+      assert.deepEqual(await endpointsOf(ed), [["OpenAI", endpoints[0]], ["Responses", endpoints[1]], ["Anthropic", endpoints[2]], ["Gemini", endpoints[3]]]);
+      await ed.locator(".key-protocol").click();
+      await page.locator(".proto-menu .pm-item", { hasText: "Responses" }).click();
+      assert.deepEqual(await posted(page, posts, "protocol", 0), { id: topo.id, ref: "topo", protocol: "responses" });
+      await ed.locator(".key-protocol.set").waitFor();
+      assert.deepEqual(await endpointsOf(ed), [["Responses", endpoints[1]]]);
+      await ed.locator(".key-protocol").click();
+      await page.locator(".proto-menu .pm-item").first().click();
+      await ed.locator(".key-protocol:not(.set)").waitFor();
+      assert.equal(await ed.locator('input[placeholder*="optional for local servers"], input[placeholder*="本地服务可不填"]').count(), 0);
+
+      const n = posts.length;
+      await ed.locator(".eps button.action").click();
+      const tested = await posted(page, posts, "test", n);
+      assert.equal(tested.key, "");
+      assert.deepEqual([tested.chat, tested.responses, tested.anthropic, tested.gemini], endpoints);
+
+      const m = posts.length;
+      await ed.locator(".mfoot").getByRole("button", { name: w.testModels, exact: true }).click();
+      const modelsTested = await posted(page, posts, "test", m);
+      assert.deepEqual(modelsTested.test, ["gpt-5.1"]);
+      assert.equal(modelsTested.key, "");
+      assert.deepEqual([modelsTested.chat, modelsTested.responses, modelsTested.anthropic, modelsTested.gemini], endpoints);
+
+      const saved = await press(page, posts, w.save);
+      assert.equal(saved.key, "");
+      assert.deepEqual([saved.chat, saved.responses, saved.anthropic, saved.gemini], endpoints);
+      assert.equal(saved.preset, "toporeduce");
+
+      await page.locator(".editor").waitFor({ state: "detached" });
+      await page.locator(`.row.provider[data-id="${topoOld.id}"]`).click();
+      const old = page.locator(".editor");
+      const oldBox = old.locator("input.topo-key");
+      await oldBox.waitFor();
+      assert.equal(await oldBox.inputValue(), "");
+      assert.equal(await oldBox.getAttribute("placeholder"), w.importAgain);
+      assert.equal(await old.locator('input[type="password"]:not(.proxy-credential)').count(), 0);
+      assert.equal(await oldBox.locator("xpath=..").locator(".side button").count(), 0, "no Show");
+      assert.match(await old.textContent(), /save the key on this device|将密钥保存到本机/);
+      assert.deepEqual(await endpointsOf(old), [["OpenAI", endpoints[0]], ["Responses", endpoints[1]], ["Anthropic", endpoints[2]], ["Gemini", endpoints[3]]]);
       assert.deepEqual(errors, []);
     });
   }

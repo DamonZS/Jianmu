@@ -288,7 +288,10 @@ func (h *host) topoClaim(id string) {
 	defer cancel()
 	grant, err := topo.Claim(ctx, id)
 	if err != nil {
-		h.topoState.notify("无法领取令牌，请检查建木和网站是否登录同一账号")
+		h.topoState.notify(topo.ImportError(err))
+		if errors.Is(err, topo.ErrImportKeyStore) {
+			_ = topo.Complete(ctx, id, "failed")
+		}
 		return
 	}
 	_, err = provider.ImportTopo(ctx, grant)

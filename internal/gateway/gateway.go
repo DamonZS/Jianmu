@@ -5843,7 +5843,7 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request, from provider.P
 		if proto, ok := p.ModelAPI(model); ok {
 			to = []provider.Protocol{proto}
 		} else {
-			to = p.Speaks()
+			to = p.ModelProtocols(model)
 		}
 	}
 	if len(to) == 0 {
@@ -7962,7 +7962,7 @@ func (s *Server) markUnfit(providerID, model string, proto provider.Protocol) {
 func (s *Server) usable(p provider.Provider, model string) []provider.Protocol {
 	apis := p.APIs(model)
 	var out []provider.Protocol
-	for _, proto := range p.Speaks() {
+	for _, proto := range p.ModelProtocols(model) {
 		if s.fits(p.ID, model, proto) && (apis == nil && !p.NamedOnlyOn(proto) || slices.Contains(apis, proto)) {
 			out = append(out, proto)
 		}

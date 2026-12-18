@@ -440,3 +440,4 @@ pushes, deployments or subagents for this task. Tests use
 - `jianmu://import?preset=toporeduce&request=…` 与 `jianmu://toporeduce/import?request=…` 共用一次性任务和单实例入口；不带任务的预设保留原通用导入。设备授权、短期调用凭据和签名在 `internal/topo`；仅向固定的 `https://api.toporeduce.cn` 发送。私钥和刷新凭据不得进入供应商配置、诊断日志、导出或链接。
 - 标题栏账号菜单移出后自动收起；公告右侧显示设备 `/me` 的钱包及套餐余额，按服务器低额标记分别标红。余额仅在内存中短暂缓存，不写入凭据库。
 - 每个账号和原令牌对应一个独立直连供应商；不改现有 Agent、自动路由组或普通手动预设。退出或撤销后停止调用，重新授权后重新导入可更新同一供应商。桌面入口不暴露给 `jianmu web` 或托盘面板。
+- 拓扑导入的密钥由系统凭据库保管，编辑器只显示掩码。自动模式按模型的 `supported_endpoint_types` 选接口；每把密钥可独立指定 Chat、Responses、Anthropic 或 Gemini，切换密钥须切换协议。手动选择不覆盖自动发现的端点，重新导入同一令牌时保留。核心脚本预算增加 1,063 字节，用于导入密钥显示、协议选择和端点联动。

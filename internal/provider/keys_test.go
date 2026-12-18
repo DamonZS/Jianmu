@@ -61,6 +61,32 @@ func TestSeveralKeys(t *testing.T) {
 	}
 }
 
+func TestKeyProtocolFromOneBase(t *testing.T) {
+	foldHome(t)
+	p := Provider{ID: "relay", Name: "Relay", Key: "first", Chat: "https://relay.test/v1", BaseAPI: "chat"}
+	if err := Save(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddKey(p.ID, "", "second", ""); err != nil {
+		t.Fatal(err)
+	}
+	for proto, base := range map[Protocol]string{Responses: p.Chat, Anthropic: "https://relay.test", Gemini: "https://relay.test/v1beta", Chat: p.Chat} {
+		if err := SetKeyProtocol(p.ID, keyID("second"), proto); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := Find(p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := saved.WithKey(saved.Keys[0]); got.Base(proto) != base || !slices.Equal(got.Speaks(), []Protocol{proto}) {
+			t.Errorf("%s: %v at %q", proto, got.Speaks(), got.Base(proto))
+		}
+		if !slices.Equal(saved.WithKey(saved.first()).Speaks(), []Protocol{Chat}) {
+			t.Fatal("a per-key selection changed the automatic key")
+		}
+	}
+}
+
 func TestKeyProtocol(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())

@@ -77,9 +77,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await items.first().waitFor();
         const names = (await items.locator(".pm-name").allTextContents()).map((s) => s.trim());
         const want = [];
-        for (const n of ["Any protocol", "Anthropic", "Chat Completions", "Gemini"]) want.push(await say(n));
+        for (const n of ["Automatic", "Anthropic", "OpenAI compatible", "Gemini compatible"]) want.push(await say(n));
         assert.deepEqual(names, want);
-        const gem = items.filter({ has: page.locator(".pm-name", { hasText: /^Gemini$/ }) });
+        const gem = items.filter({ has: page.locator(".pm-name", { hasText: await say("Gemini compatible") }) });
         assert.equal((await gem.locator(".pm-note").textContent()).trim(), await say("Gemini API (generateContent) · Gemini CLI, Gemini models"));
         const box = await page.locator(".proto-menu").boundingBox();
         assert.ok(box && box.x >= 0 && box.x + box.width <= width, `the menu runs off the window: ${JSON.stringify(box)}`);
@@ -95,7 +95,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await page.locator(".row.provider", { hasText: "No Gem" }).first().click();
         const row = page.locator('.editor .accts.keys .acc[data-account-id="nogem-g"]');
         await row.waitFor();
-        const api = await say("Gemini");
+        const api = await say("Gemini compatible");
         assert.equal((await row.locator(".key-nourl").textContent()).trim(), await say("No {api} URL", { api }));
         assert.equal((await row.locator("button.proto").textContent()).trim(), api);
         assert.equal(await sideways(page), false, "the page scrolls sideways");

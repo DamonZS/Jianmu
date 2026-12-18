@@ -6,7 +6,9 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -94,11 +96,12 @@ type tokenData struct {
 }
 
 type persistState struct {
-	DPoPKey      string  `json:"dpop_key"`
-	AccessToken  string  `json:"access_token"`
-	RefreshToken string  `json:"refresh_token"`
-	ExpiresAt    int64   `json:"expires_at"`
-	Account      Account `json:"account"`
+	ImportKeys   map[string]string `json:"import_keys,omitempty"`
+	DPoPKey      string            `json:"dpop_key"`
+	AccessToken  string            `json:"access_token"`
+	RefreshToken string            `json:"refresh_token"`
+	ExpiresAt    int64             `json:"expires_at"`
+	Account      Account           `json:"account"`
 }
 
 type grantToken struct {
@@ -383,12 +386,95 @@ func (s *sdk) claim(ctx context.Context, id string) (Grant, error) {
 	if id == "" {
 		return Grant{}, errors.New("topo: import id is empty")
 	}
-	var grant Grant
-	if err := s.authedCall(ctx, http.MethodPost, "/imports/"+url.PathEscape(id)+"/claim", nil, &grant); err != nil {
+	var result struct {
+		Grant
+		APIKey string `json:"api_key"`
+	}
+	if err := s.authedCall(ctx, http.MethodPost, "/imports/"+url.PathEscape(id)+"/claim", map[string]bool{"include_key": true}, &result); err != nil {
 		return Grant{}, err
 	}
-	grant.DeviceID = s.current().DeviceID
+	grant := result.Grant
+	account := s.current()
+	grant.DeviceID = account.DeviceID
+	if result.APIKey != "" {
+		if grant.ID == "" || grant.UserID != account.ID || grant.TokenID <= 0 || grant.DeviceID == "" || !strings.HasPrefix(result.APIKey, "sk-") || len(result.APIKey) <= 8 {
+			return Grant{}, errors.New("topo: invalid import response")
+		}
+		if err := s.saveImportKey(grant, result.APIKey); err != nil {
+			return Grant{}, err
+		}
+	}
 	return grant, nil
+}
+
+func (s *sdk) saveImportKey(grant Grant, key string) error {
+	s.mu.Lock()
+	if s.state.Account.DeviceID != grant.DeviceID || s.state.Account.ID != grant.UserID {
+		s.mu.Unlock()
+		return errNotSignedIn
+	}
+	if s.state.ImportKeys == nil {
+		s.state.ImportKeys = make(map[string]string)
+	}
+	s.state.ImportKeys[grant.ID] = key
+	s.mu.Unlock()
+	s.grantMu.Lock()
+	delete(s.grants, grant.ID)
+	s.grantMu.Unlock()
+	if err := s.persist(); err != nil {
+		return ErrImportKeyStore
+	}
+	return nil
+}
+
+var ErrImportKeyStore = errors.New("topo: cannot save imported API key")
+
+func ImportError(err error) string {
+	if errors.Is(err, ErrImportKeyStore) {
+		return "无法保存令牌，请检查系统凭据库后重新导入"
+	}
+	if isUnauthorized(err) || errors.Is(err, errNotSignedIn) {
+		return "建木授权已失效，请重新登录后导入"
+	}
+	var response *apiError
+	if errors.As(err, &response) {
+		switch response.Message {
+		case "建木与网站登录账号不一致", "令牌不可用", "导入任务已失效或已处理":
+			return "导入失败：" + response.Message
+		}
+	}
+	return "领取令牌失败，请检查网络后重新导入"
+}
+
+func MaskedImportKey(grantID string) string {
+	return sharedClient().maskedImportKey(grantID)
+}
+
+func (s *sdk) maskedImportKey(grantID string) string {
+	if s.load() != nil {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := s.state.ImportKeys[grantID]
+	if len(key) <= 8 || s.state.Account.ID == 0 {
+		return ""
+	}
+	return key[:4] + "…" + key[len(key)-4:]
+}
+
+func ForgetImportKey(grantID string) error {
+	s := sharedClient()
+	if err := s.load(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	delete(s.state.ImportKeys, grantID)
+	s.mu.Unlock()
+	s.grantMu.Lock()
+	delete(s.grants, grantID)
+	s.grantMu.Unlock()
+	return s.persist()
 }
 
 func (s *sdk) complete(ctx context.Context, id, status string) error {
@@ -529,6 +615,7 @@ func (s *sdk) accessToken(ctx context.Context) (string, error) {
 			s.state.AccessToken = ""
 			s.state.ExpiresAt = 0
 			s.state.Account = Account{}
+			s.state.ImportKeys = nil
 			s.mu.Unlock()
 			err := s.persist()
 			if err != nil {
@@ -562,6 +649,7 @@ func (s *sdk) accessToken(ctx context.Context) (string, error) {
 			s.state.RefreshToken = ""
 			s.state.ExpiresAt = 0
 			s.state.Account = Account{}
+			s.state.ImportKeys = nil
 			err = errUnauthorized
 		}
 		s.refreshWait = nil
@@ -616,11 +704,15 @@ func (s *sdk) clearAuth() {
 	s.state.RefreshToken = ""
 	s.state.ExpiresAt = 0
 	s.state.Account = Account{}
+	s.state.ImportKeys = nil
 	s.mu.Unlock()
 	_ = s.persist()
 }
 
 func (s *sdk) applyTokenLocked(data tokenData) {
+	if data.Account.DeviceID != "" && data.Account.DeviceID != s.state.Account.DeviceID {
+		s.state.ImportKeys = nil
+	}
 	s.state.AccessToken = data.AccessToken
 	if data.RefreshToken != "" {
 		s.state.RefreshToken = data.RefreshToken
@@ -736,6 +828,17 @@ func (s *sdk) call(ctx context.Context, method, path string, body any, access st
 		return nil, 0, err
 	}
 	req.Header.Set("DPoP", proof)
+	if grantID, ok := strings.CutPrefix(path, "/grants/"); ok {
+		grantID = strings.TrimSuffix(grantID, "/token")
+		s.mu.Lock()
+		key := s.state.ImportKeys[grantID]
+		s.mu.Unlock()
+		if key != "" {
+			mac := hmac.New(sha256.New, []byte(key))
+			mac.Write([]byte(proof))
+			req.Header.Set("X-Jianmu-Key-Proof", base64.RawURLEncoding.EncodeToString(mac.Sum(nil)))
+		}
+	}
 	if access != "" {
 		req.Header.Set("Authorization", "DPoP "+access)
 	}
