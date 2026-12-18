@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/DamonZS/Jianmu/internal/proc"
 )
 
 const (
@@ -28,7 +30,7 @@ func keychain(args ...string) ([]byte, error) {
 func keychainStdin(input string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/bin/security", args...)
+	cmd := proc.CommandContext(ctx, "/usr/bin/security", args...)
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)
 	}
