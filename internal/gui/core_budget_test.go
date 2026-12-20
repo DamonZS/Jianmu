@@ -18,7 +18,7 @@ import (
 // `git log -L` of this file.
 const (
 	appScriptBudget  = 1_086_628 // +23 for Artifacts' shared Library navigation mapping
-	coreScriptBudget = 1_271_863
+	coreScriptBudget = 1_273_098 // +1,235 for the empty Agents state's check-again and install-help actions in app.js
 )
 
 // codeBytes is how many bytes of b are code: its blank lines, its lines

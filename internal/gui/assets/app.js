@@ -473,7 +473,7 @@ function renderAgentsLoading() {
   fit(); // the panel as tall as the rows, not as it was
 }
 
-let agentArranging = false, agentRenderPending = false;
+let agentArranging = false, agentRenderPending = false, agentsRescanning = false;
 function renderAgents() {
   renderCodexMemories(); // the Codex sheet's row is the same field
   renderCodexSubagentModel(); // and this one
@@ -490,6 +490,42 @@ function renderAgents() {
   if (!state.agents.length) {
     const e = el("div", "empty-state");
     e.append(el("b", "", t("No agents found")), el("span", "", t("Install Claude Code, Codex, Gemini CLI, OpenCode… and jianmu will list them here.")));
+    // installed since jianmu looked: check this computer again (the same
+    // rescan as the header's refresh), without leaving the empty state
+    const acts = el("div", "empty-acts");
+    const again = el("button", "text primary empty-detect", t("Check for agents again"));
+    again.type = "button";
+    again.onclick = async () => {
+      if (agentsRescanning) return;
+      agentsRescanning = true;
+      saving(again, t("Checking…"));
+      try {
+        status(await refreshPage("agents"), "ok");
+      } catch (err) {
+        statusErr(err);
+      } finally {
+        agentsRescanning = false;
+        if (again.isConnected) doneSaving(again);
+      }
+    };
+    acts.append(again);
+    // the install help is under the list, open while nothing is found:
+    // bring it into view, and its commands open, for one who hasn't installed
+    if (mode !== "panel") {
+      const help = el("button", "text action empty-help", t("See how to install"));
+      help.type = "button";
+      help.onclick = async () => {
+        installsOpen = true;
+        if (!installInfo.length && !pluginAgents.length) await loadInstalls();
+        else paintInstalls();
+        const box = $("#agentsInstall");
+        if (!box) return;
+        box.scrollIntoView({ block: "nearest" });
+        box.querySelector(".ag-install-head")?.focus(NO_SCROLL);
+      };
+      acts.append(help);
+    }
+    e.append(acts);
     list.append(e);
   }
   const { shown: used, folded } = arrangeAgents();
@@ -2759,6 +2795,9 @@ function paintInstalls() {
   // one listed above by its settings alone, its CLI gone (#843), is
   // offered again too
   const items = installInfo.filter((x) => x.missing || !here.has(x.id));
+  // the empty state's install help is only there when there is help to show
+  const emptyHelp = $(".empty-acts .empty-help");
+  if (emptyHelp) emptyHelp.hidden = !items.length && !pluginAgents.length;
   if (!items.length && !pluginAgents.length) { box?.remove(); return; }
   if (!box) {
     box = el("section", "ag-install");
