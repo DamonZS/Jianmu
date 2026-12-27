@@ -4,7 +4,7 @@ What the agents know from earlier conversations, kept once for all of
 them: a preference the user states in Claude Code is known to Codex the
 next day. It is read and written three ways: an MCP server every agent can
 mount, a digest written into the instructions of the agents ticked under
-Library → Instructions, and the Library's Memory tab.
+Library → Instructions, and the Library's Pangu Memory tab.
 
 ## Source of truth
 
@@ -40,7 +40,7 @@ and refuses empty or over-long text, an unknown kind and a bad scope
 
 ### Local claude-mem import
 
-The Memory tab offers `GET /api/memory/claudemem` (`{found, new, error}`)
+The Pangu Memory tab offers `GET /api/memory/claudemem` (`{found, new, error}`)
 and `POST /api/memory/claudemem` (the memory view plus `imported`).
 `internal/claudemem` finds `claude-mem.db` through `CLAUDE_MEM_DATA_DIR`,
 then `~/.claude-mem/settings.json` (root or `env`), then `~/.claude-mem`.
@@ -112,6 +112,86 @@ away (`TestMemoryMCPGuarded`).
   no scope is kept for everyone (`TestMemoryMCPSaysWhatItCantKnow`).
 - A save through MCP is active at once, origin `agent`.
 
+### Pangu Memory
+
+Library → **Pangu Memory** (资源库 → 盘古记忆) combines active Jianmu memories
+and local Hindsight recall. **Conversation memory** (对话记忆) is on by
+default when `hindsight.json` is absent. A saved off choice survives restarts.
+It is independent of the instruction digest and Learn from conversations.
+Turning it off stops the
+combined lookup and new Hindsight processing; neither store is deleted.
+`GET /api/memory/hindsight` and `POST` with
+`{on,model}` expose the saved choice, `auto`, `state` and a fixed `problem`
+code on failure. `hindsight.json` beside `memory.json` holds only the choice.
+
+For a local user's turn, [scoped recall](../../internal/memory/pangu.go)
+reads active global, current project and current agent memories. It adds
+pinned items, relevant hits and standing preferences, rules and profile
+within 2,400 characters, skipping text already in the instructions or the
+Hindsight block. No candidates, archived items, other projects or other
+agents are added. A local edit, archive or removal takes effect on the next
+lookup. Hindsight gets the original, scrubbed conversation, not the combined
+prompt. Neither store is bulk-copied to the other; deleting a local memory
+does not erase facts Hindsight independently learned from conversations.
+While the service starts or is unavailable, local recall still works.
+
+Search in **In use** or ask an agent to `memory_search`. The local rows keep
+their IDs and actions. Additional Hindsight matches are labeled, read-only
+and excluded from bulk actions. The tab's All search looks in local personal
+and project banks, never shared banks. It checks up to 1,000 recent banks
+in batches of four within five seconds, returning up to 200 additional
+results. A selected project or global filter restricts the bank. MCP searches
+only the caller's scopes, filling the requested limit with local hits first.
+Empty queries, agent-only, kind and tag filters use Jianmu alone. A search
+calls the local recall API without starting a plugin session or Git seeding.
+
+The process listening for the gateway owns [the service](../../internal/hindsight/service.go).
+It needs Node.js 22+, npm and uvx (uv) on PATH. The first start uses the
+embedded npm lockfile to install `@vectorize-io/hindsight-coding-agents`
+0.10.1 and `@vectorize-io/hindsight-all` 1.4.1 into the application cache.
+The latter starts `hindsight-embed` 1.4.1, which downloads its API, embedded
+PostgreSQL and local embedding/reranking model dependencies. Allow several
+minutes and disk space for these downloads. The loopback service uses port
+9078 and a private home under `hindsight` in the configuration directory.
+Windows PostgreSQL checks its companion executables through `ComSpec`; the
+child-only [launcher](../../internal/hindsight/postgres_windows.go) uses
+`cmd /d` so an AutoRun banner can't corrupt the version string.
+
+[The adapter](../../internal/hindsight/bridge.mjs) uses the official DSH
+workspace's `RuntimeCore`, not a second implementation of recall. It passes
+user prompts to `onPrompt`, places the returned context on user text, and
+passes successful transcripts to `onTranscript`. The upstream session
+cadence, reflect/pages/recall fallback and knowledge pages belong to that
+runtime. Its tool specifications and handlers are available alongside the
+three original tools through the local Jianmu Memory MCP server. Reconnect
+the MCP client if it cached the tool list before Hindsight started.
+
+The [gateway adapter](../../internal/gateway/hindsight.go) scopes local
+conversations by the `memory.ProjectOf` key or a personal bank without a
+directory. Only a local project registered in Library can supply an actual
+directory to the plugin's Git seeding. Other banks get isolated workspaces.
+Shared callers use a separate bank keyed by gateway caller scope and folder,
+not a client-declared session alone. Clients sharing an identity and folder
+share that bank. A request without a session ID gets a fresh turn ID.
+The transcript contains scrubbed user/assistant text and tool names, not
+headers, tool arguments, tool outputs, hidden reasoning or media. It is the
+conversation visible to the gateway, not an import of host-private events.
+
+The database runs locally, but recall synthesis, extraction, and page updates
+use the chosen Jianmu provider and may send content there and incur charges.
+The private model callback accepts only Chat/Responses on loopback, goes
+through the serving gateway, and marks its own requests in-process to avoid
+recursion. A manual model ID wins. An empty choice uses
+[`AutoMemory`](../../internal/gateway/memory_model.go) on each inference:
+exclude resting and exhausted candidates, estimate a 200-token answer from
+recent first-token time and throughput using `routes.Estimate`, and fall
+back to the first eligible model if none is measured. No synthetic speed
+probes are sent. Missing prerequisites or a stopped service leave the
+conversation route working. Startup is retried in the background.
+
+Verification: `go test -tags nogui ./internal/memory ./internal/gateway ./internal/gui -run 'TestPangu|TestHindsight'`
+and `internal/gui/tests/library-memory-hindsight.test.cjs`.
+
 ### Other memory services
 
 EverMe and Nowledge Mem are not built in: both publish an MCP server, so the
@@ -119,7 +199,7 @@ Library's market offers them as servers (`evermeServer`, `nowledgeServer` in
 [market.go](../../internal/library/market.go)), added in one step beside
 Jianmu Memory and given to the agents like any server
 (`TestThirdPartyMemoryServers`). Their memories live in their own service;
-jianmu's digest, Memory tab, distillation and search don't read or write them.
+jianmu's digest, Pangu Memory tab, distillation and search don't read or write them.
 EverMe runs `npx -y @everme/memory-mcp` with the agent id and `evt_` token
 its console or `evercli auth login` gives (`EVERME_API_BASE` defaults to the
 managed backend, editable for a self-hosted one). Nowledge Mem is its
@@ -148,7 +228,7 @@ the prompt cache built on them — change mid-session only then
 `Library.memoryDigest` adds the agent's digest (global, its own, and each
 project's under the folders it was seen in) to the instructions of the
 agents ticked under Instructions, unless `Instructions.NoMemory`
-(`TestMemoryDigestInInstructions`). The Memory tab's switch sets it.
+(`TestMemoryDigestInInstructions`). The Pangu Memory tab's instructions switch sets it.
 
 ### GUI
 
@@ -220,7 +300,8 @@ further (`State.Since`), unless a range is picked.
   (`distillComplete`), as `x-api-key: jianmu-memory`, so it is routed,
   masked and counted in Usage under the agent `memory`
   (`TestDistillCompleteThroughGateway`). With no model picked it uses
-  `gateway.AutoVision()`. A reasoning level picked (`State.Effort`,
+  `gateway.AutoMemory()` (the same speed-based selection as Hindsight,
+  with its own manual override). A reasoning level picked (`State.Effort`,
   `SetEffort`) is fitted to the model's levels and sent as thinking with
   room for it (`gateway.WithSideEffort`, as Vision and Searcher do);
   Default sends none. Run and the nightly tidy both use it
@@ -313,8 +394,9 @@ meaning, since it downloads a model (~135 MB).
   median 0.47, the rest a median 0.16; 12 of 16 found with ~4 others each
   (`TestSearchFindsByMeaning`).
 - Every search goes through it: the MCP server's `memory_search` and the
-  Memory tab, which asks `POST /api/memory/rank` `{q, status}` (ids, best
-  first, not noted as used; null while off) and lists what it ranked
+  Pangu Memory tab, which asks `POST /api/memory/rank` `{q, status, scope?}` (ids, best
+  first, not noted as used; null when both searches are off, plus optional
+  `hindsight` text results for Pangu Memory) and lists what it ranked
   first, then what holds the words. `GET`/`POST /api/memory/semantic`
   `{on}` give the row its state: the download's progress, the memories
   read, and why either failed.

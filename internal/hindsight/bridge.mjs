@@ -1,0 +1,137 @@
+import { createInterface } from 'node:readline';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { HindsightServer } from '@vectorize-io/hindsight-all';
+
+process.env.HINDSIGHT_CONFIG = join(homedir(), 'gateway-projects.json');
+const { toolTemplate, toDshParameters } = await import('@vectorize-io/hindsight-coding-agents/dsh');
+
+const workspaces = new Map();
+const mapPathToBank = Object.create(null);
+const instanceName = 'jianmu-' + createHash('sha256').update(homedir()).digest('hex').slice(0, 16);
+let server;
+
+async function start({ url, model }) {
+  process.env.HINDSIGHT_EMBED_DAEMON_STARTUP_TIMEOUT = '420';
+  server = new HindsightServer({
+    profile: 'jianmu', port: 9078, embedVersion: '1.4.1', readyTimeoutMs: 180000,
+    env: {
+      HINDSIGHT_API_LLM_PROVIDER: 'openai', HINDSIGHT_API_LLM_BASE_URL: url,
+      HINDSIGHT_API_LLM_MODEL: model, HINDSIGHT_API_LLM_API_KEY: 'jianmu-hindsight',
+      HINDSIGHT_API_DATABASE_URL: `pg0://${instanceName}?data_dir=` + encodeURIComponent(join(homedir(), 'database')),
+      HINDSIGHT_API_HOST: '127.0.0.1',
+    },
+  });
+  if (await server.checkHealth()) {
+    await server.stop();
+    if (await server.checkHealth()) throw new Error('port busy');
+  }
+  await server.start();
+  process.env.HINDSIGHT_SERVER_MODE = 'self-hosted';
+  process.env.HINDSIGHT_API_URL = server.getBaseUrl();
+  process.env.HINDSIGHT_AUTO_UPDATE = 'false';
+  writeFileSync(process.env.HINDSIGHT_CONFIG, '{}', { mode: 0o600 });
+  process.env.HINDSIGHT_BANK_ID_TEMPLATE = 'jianmu::{project}';
+  return true;
+}
+
+function workspace({ bank, project }) {
+  const root = project || join(homedir(), 'banks', bank);
+  if (workspaces.has(root)) {
+    const core = workspaces.get(root);
+    if (core.bankId !== 'jianmu::' + bank) throw new Error('workspace changed');
+    return core;
+  }
+  if (project) {
+    mapPathToBank[project] = 'jianmu::' + bank;
+    writeFileSync(process.env.HINDSIGHT_CONFIG, JSON.stringify({ mapPathToBank }));
+  } else {
+    mkdirSync(root, { recursive: true });
+  }
+  const instance = toolTemplate(root);
+  if (!instance || instance.schemaOnly || instance.core.bankId !== 'jianmu::' + bank) throw new Error('no workspace');
+  const { core } = instance;
+  workspaces.set(root, core);
+  void core.seedIfCold(root).catch(() => {});
+  return core;
+}
+
+async function recall({ bank, banks, query }) {
+  const url = server.getBaseUrl() + '/v1/default/banks';
+  const options = { signal: AbortSignal.timeout(5000), redirect: 'error' };
+  if (bank === 'all') {
+    const list = await fetch(url + '?q=jianmu%3A%3A&limit=1000', options);
+    if (!list.ok) throw new Error('banks');
+    banks = (await list.json()).banks.map(item => item.bank_id)
+      .filter(id => /^jianmu::(personal|project-[a-f0-9]{32})$/.test(id))
+      .map(id => id.slice('jianmu::'.length));
+  }
+  const body = JSON.stringify({ query, budget: 'low', max_tokens: 1200, prefer_observations: true, include: { entities: null } });
+  const search = async id => {
+    const result = await fetch(`${url}/${encodeURIComponent('jianmu::' + id)}/memories/recall`, {
+      ...options, method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+    });
+    if (result.status === 404) return [];
+    if (!result.ok) throw new Error('recall');
+    return (await result.json()).results.map(hit => hit.text);
+  };
+  const texts = [];
+  for (let start = 0; start < banks.length && texts.length < 200; start += 4) {
+    const batch = await Promise.allSettled(banks.slice(start, start + 4).map(search));
+    if (!texts.length && batch.every(result => result.status === 'rejected')) throw new Error('recall');
+    for (const result of batch) if (result.status === 'fulfilled') texts.push(...result.value);
+    if (options.signal.aborted) break;
+  }
+  return texts;
+}
+
+async function dispatch(method, input) {
+  if (method === 'start') return start(input);
+  if (method === 'health') return server.checkHealth();
+  if (method === 'recall') return recall(input);
+  const core = workspace(input);
+  switch (method) {
+    case 'prompt':
+      if (input.query) await core.onPrompt(input.session, input.query);
+      return core.getInjection(input.session) || '';
+    case 'retain':
+      await core.onTranscript(input.session, input.turns, input.complete);
+      return true;
+    case 'tools':
+      return core.toolSpecs().map(spec => ({
+        name: spec.name, description: spec.description, annotations: spec.annotations,
+        inputSchema: toDshParameters(spec),
+      }));
+    case 'call': {
+      const tool = core.toolSpecs().find(spec => spec.name === input.name);
+      if (!tool) throw new Error('unknown tool');
+      return tool.handler(input.arguments || {});
+    }
+    default: throw new Error('unknown method');
+  }
+}
+
+const lines = createInterface({ input: process.stdin });
+lines.on('line', async line => {
+  const { id, method, params } = JSON.parse(line);
+  try {
+    const result = await dispatch(method, params[0]);
+    process.stdout.write(JSON.stringify({ id, result, error: null }) + '\n');
+  } catch {
+    process.stdout.write(JSON.stringify({ id, result: null, error: method }) + '\n');
+  }
+});
+lines.on('close', async () => {
+  await Promise.all([...workspaces.values()].map(core => core.flush()));
+  await server?.stop();
+  if (process.platform === 'win32' && server && !await server.checkHealth()) {
+    try {
+      execFileSync('uvx', ['--offline', '--from', 'hindsight-api@1.4.1', 'python', '-c',
+        'import pg0, sys; pg0.stop(sys.argv[1])', instanceName], { windowsHide: true, timeout: 5000, stdio: 'ignore' });
+    } catch {}
+  }
+  process.exit(0);
+});

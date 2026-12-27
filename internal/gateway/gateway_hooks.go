@@ -13,6 +13,12 @@ import (
 // gatewayResponse observes the bytes delivered to the client without changing
 // them. The caller runs done after middleware has finished writing its reply.
 func gatewayResponse(w http.ResponseWriter, r *http.Request, proto provider.Protocol, body []byte, run *plugin.GatewayRun) (http.ResponseWriter, func()) {
+	return observeReply(w, proto, body, func(reply json.RawMessage, success bool) {
+		run.Finish(r.Context(), reply, success, body)
+	})
+}
+
+func observeReply(w http.ResponseWriter, proto provider.Protocol, body []byte, finish func(json.RawMessage, bool)) (http.ResponseWriter, func()) {
 	capture := &conversationWriter{captureResponseWriter: &captureResponseWriter{
 		ResponseWriter: w, full: &spool{limit: conversationBodyMax, pattern: "jianmu-hook-*"},
 	}}
@@ -25,14 +31,14 @@ func gatewayResponse(w http.ResponseWriter, r *http.Request, proto provider.Prot
 		// a client that hangs up once it has the whole reply (Codex, on
 		// response.completed) still got it: gatewayReply judges the bytes
 		if err != nil || capture.full.cut() || capture.status >= 400 {
-			run.Finish(r.Context(), nil, false, body)
+			finish(nil, false)
 			return
 		}
 		reply, err := gatewayReply(proto, output)
 		var response obj
 		json.Unmarshal(reply, &response)
 		success := err == nil && (len(response["error"]) == 0 || string(response["error"]) == "null") && str(response, "status") != "failed" && str(response, "status") != "incomplete"
-		run.Finish(r.Context(), reply, success, body)
+		finish(reply, success)
 	}
 }
 

@@ -938,6 +938,7 @@ jianmu.plugin("library", (ctx) => {
 
   function openTab(id) {
     tab = id;
+    if (id !== "memory") clearTimeout(hsPoll);
     try { localStorage.setItem("jianmu.libTab", id); } catch {}
     // RTK's count read afresh each time its tab is opened: an agent run
     // since adds to it (#741); the page keeps the last one until then
@@ -960,7 +961,7 @@ jianmu.plugin("library", (ctx) => {
     const n = (k) => (counts?.[k] ? " · " + counts[k] : "");
     const tabs = segs(agentless() ? [["mcp", t("MCP servers") + n("mcp")]] : [
       ["instructions", t("Instructions")],
-      ["memory", t("Memory")],
+      ["memory", t("Pangu Memory")],
       ["mcp", t("MCP servers") + n("mcp")],
       ["skills", t("Skills") + n("skills")],
       ["hooks", t("Hooks") + n("hooks")],
@@ -1120,11 +1121,13 @@ jianmu.plugin("library", (ctx) => {
   let memMore = false;
   let dist = null;       // /api/memory/distill: conversations read into memory
   let distPoll = 0;
+  let hs = null;
+  let hsPoll = 0;
   let sem = null;        // /api/memory/semantic: search by meaning (memembed)
   let cm = null;         // /api/memory/claudemem: claude-mem's memories not here yet (#8642)
   let cmBusy = false;
   let semPoll = 0;
-  let memRank = null;    // {q, status, ids}: the search's ranking by meaning, best first
+  let memRank = null;
   let rankT = 0;
   let memLoading = false;
   let memQ = "";         // the search typed
@@ -1155,7 +1158,10 @@ jianmu.plugin("library", (ctx) => {
     if (memLoading) return;
     memLoading = true;
     try {
-      [mem, dist, sem, cm] = await Promise.all([api("memory"), api("memory/distill").catch(() => null), api("memory/semantic").catch(() => null), api("memory/claudemem").catch(() => null)]);
+      let nextHs = null;
+      const hsBefore = hs;
+      [mem, dist, sem, cm, nextHs] = await Promise.all([api("memory"), api("memory/distill").catch(() => null), api("memory/semantic").catch(() => null), api("memory/claudemem").catch(() => null), api("memory/hindsight").catch(() => null)]);
+      if (hs === hsBefore && nextHs && typeof nextHs.state === "string") hs = nextHs;
     } catch (e) {
       status(e.message, "err");
     }
@@ -1163,6 +1169,7 @@ jianmu.plugin("library", (ctx) => {
     if (tab === "memory" && mem) render();
     distWatch();
     semWatch();
+    hsWatch();
     rankSoon();
   }
   function memDirty() {
@@ -1179,6 +1186,7 @@ jianmu.plugin("library", (ctx) => {
     try {
       const v = await api(path, body);
       mem = v;
+      rankSoon();
       if (v.problem) status(v.problem, "err", 10000);
       else if (done) status(done, "", 4000);
       return true;
@@ -1237,6 +1245,7 @@ jianmu.plugin("library", (ctx) => {
     const sw = toggle(mem.digest, t("In the agents' instructions"), (on) => memChange("memory/digest", { on }, on ? t("The agents read the memories' summary") : t("The memories' summary is taken out of the agents' instructions")));
     row.append(glyph(GLYPH.doc), who, sw);
     card.append(row);
+    if (hs) card.append(hindsightRow());
     if (dist) card.append(distillRow(), dreamRow());
     if (sem) card.append(semRow());
     if (cm?.error || cm?.new > 0) card.append(claudeMemRow());
@@ -1280,12 +1289,12 @@ jianmu.plugin("library", (ctx) => {
       ["archived", t("Archived") + (count("archived") ? " · " + count("archived") : "")],
     ], memStatus, (v) => { memStatus = v; memOpen = null; render(); rankSoon(); });
     st.classList.add("lib-memstatus");
-    const sc = menuButton(memScope ? scopeName(memScope) : t("All"), "lib-memscope", () => openProtoMenu(sc, [{ v: "", name: t("Everywhere and every project"), literalName: true, note: "" }, ...memScopes(true).filter((s) => all.some((m) => m.scope === s)).map((s) => ({ v: s, name: scopeName(s), literalName: true, note: "" }))], memScope, (v) => { memScope = v; render(); }, "Where it applies"));
+    const sc = menuButton(memScope ? scopeName(memScope) : t("All"), "lib-memscope", () => openProtoMenu(sc, [{ v: "", name: t("Everywhere and every project"), literalName: true, note: "" }, ...memScopes(true).filter((s) => (hs?.on && !s.startsWith("agent:")) || all.some((m) => m.scope === s)).map((s) => ({ v: s, name: scopeName(s), literalName: true, note: "" }))], memScope, (v) => { memScope = v; render(); rankSoon(); }, "Where it applies"));
     const words = memQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
     // with search by meaning on, what it ranked comes first, best first,
     // then what holds the words typed and it didn't rank
-    const ranked = memRank && memRank.q === memQ && memRank.status === memStatus ? memRank.ids : [];
-    const at = new Map(ranked.map((id, i) => [id, i]));
+    const ranked = memRank && memRank.q === memQ && memRank.status === memStatus && memRank.scope === memScope ? memRank : null;
+    const at = new Map((ranked?.ids || []).map((id, i) => [id, i]));
     const shown = all.filter((m) => (memStatus === "archived" ? m.status === "archived" || m.status === "superseded" : m.status === memStatus)
       && (!memScope || m.scope === memScope)
       && (at.has(m.id) || words.every((w) => [m.text, m.why || "", ...(m.tags || []), kindName(m.kind), scopeName(m.scope)].join(" ").toLowerCase().includes(w))))
@@ -1306,7 +1315,15 @@ jianmu.plugin("library", (ctx) => {
     const list = el("div", "list lib-list lib-mems" + (memPicking ? " picking" : ""));
     if (memOpen === "new") list.append(memDetail(null));
     for (const m of shown) list.append(...memRow(m));
-    if (!shown.length && memOpen !== "new") {
+    const recalled = hs?.on && !memPicking ? ranked?.hindsight || [] : [];
+    for (const text of recalled) {
+      const row = el("div", "row lib-row lib-mem open lib-memrecall");
+      const who = el("div", "who");
+      who.append(el("div", "name", text));
+      row.append(who, tag("Hindsight"));
+      list.append(row);
+    }
+    if (!shown.length && !recalled.length && memOpen !== "new") {
       list.append(el("div", "lib-none", words.length || memScope ? t("No memory matches.")
         : memStatus === "candidate" ? t("Nothing to review.")
         : memStatus === "archived" ? t("Nothing archived.")
@@ -1465,6 +1482,75 @@ jianmu.plugin("library", (ctx) => {
     d.model || "", (v) => distChange("memory/distill", { on: d.on, model: v }), "Model", "", "left", false, d.models.length > 8 ? "Search models" : ""));
     return pick;
   }
+  function hindsightRow() {
+    const h = hs;
+    const r = el("div", "row lib-row lib-memhindsight");
+    const w = el("div", "who");
+    w.append(el("div", "name", t("Conversation memory")));
+    const offLine = t("Combine Jianmu memories with Hindsight. The selected model reads conversations to extract memories.");
+    let line = offLine;
+    let err = false;
+    if (h.on) {
+      if (h.state === "starting") line = t("Hindsight is starting the local service…");
+      else if (h.state === "ready") line = t("Hindsight is running on this computer");
+      else if (h.state === "degraded") {
+        const why = {
+          node: "Node.js isn't installed",
+          uvx: "uvx isn't installed",
+          model: "No model is available",
+          runtime: "The runtime couldn't start",
+          daemon: "The local service stopped",
+          request: "A request failed",
+          write: "Writing a memory failed",
+          gateway: "The gateway isn't available",
+        }[h.problem] || "Unknown problem";
+        line = t("Hindsight unavailable: {problem}. Conversations continue with Jianmu memories.", { problem: t(why) });
+        err = true;
+      }
+    }
+    w.append(el("div", "sub" + (err ? " err" : ""), line));
+    const acts = el("div", "lib-acts");
+    const models = dist?.models || [];
+    const modelName = (id) => { const m = models.find((x) => x.id === id); return m ? (m.name || m.id) : id; };
+    const auto = t("Automatic (fastest)");
+    const pick = menuButton(h.model ? modelName(h.model) : auto, "lib-hsmodel", () => openProtoMenu(pick, [
+      { v: "", name: auto, note: h.auto ? modelName(h.auto) : t("No models"), literalName: true },
+      ...models.map((m) => ({ v: m.id, name: m.name || m.id, note: m.providerName || "", literalName: true }))],
+    h.model || "", (v) => v !== (h.model || "") && hsChange(h.on, v), "Model", "", "left", false, models.length > 8 ? "Search models" : ""));
+    if (!h.model) pick.title = h.auto ? t("Fastest available model: {model}", { model: modelName(h.auto) }) : t("No models");
+    acts.append(pick);
+    acts.append(toggle(h.on, t("Conversation memory"), (on) => hsChange(on, h.model || "")));
+    r.append(glyph(GLYPH.search), w, acts);
+    return r;
+  }
+  async function hsChange(on, model) {
+    try {
+      hs = await api("memory/hindsight", { on, model });
+      memRank = null;
+      rankSoon();
+    } catch (e) {
+      status(e.message, "err", 6000);
+    }
+    render();
+    hsWatch();
+  }
+  function hsWatch() {
+    clearTimeout(hsPoll);
+    const h = hs;
+    if (!h?.on || (h.state !== "starting" && h.state !== "degraded")) return;
+    if (tab !== "memory" || page.hidden || document.hidden) return;
+    hsPoll = setTimeout(async () => {
+      if (tab !== "memory" || page.hidden || document.hidden) return;
+      const before = hs;
+      try {
+        const next = await api("memory/hindsight");
+        if (hs === before && next && typeof next.state === "string") hs = next;
+        if (hs.state === "ready") rankSoon();
+      } catch {}
+      render();
+      hsWatch();
+    }, 2000);
+  }
   // the reasoning level the model reads and tidies at, when its levels
   // are known: Default sends none (RealZeroP27 on X)
   function memEffortPick(d) {
@@ -1593,13 +1679,14 @@ jianmu.plugin("library", (ctx) => {
   // the search, ranked by meaning a moment after the typing stops
   function rankSoon() {
     clearTimeout(rankT);
-    if (!sem?.on || !sem.installed || !memQ.trim()) { memRank = null; return; }
-    rankT = setTimeout(async () => {
-      const q = memQ, st = memStatus;
+    const pangu = hs?.on && memStatus === "active" && !memScope.startsWith("agent:");
+    if ((!pangu && !(sem?.on && sem.installed)) || !memQ.trim()) { rankT = 0; memRank = null; return; }
+    const pending = rankT = setTimeout(async () => {
+      const q = memQ, status = memStatus, scope = memScope;
       let r;
-      try { r = await api("memory/rank", { q, status: st }); } catch { return; }
-      if (q !== memQ || st !== memStatus || tab !== "memory") return;
-      memRank = r.ids ? { q, status: st, ids: r.ids } : null;
+      try { r = await api("memory/rank", { q, status, scope: scope || undefined }); } catch { return; }
+      if (pending !== rankT || tab !== "memory") return;
+      memRank = { q, status, scope, ids: r.ids, hindsight: r.hindsight };
       render();
     }, 250);
   }
@@ -9357,7 +9444,10 @@ jianmu.plugin("library", (ctx) => {
       document.addEventListener("visibilitychange", () => { if (!document.hidden) quietLoad(); });
       window.addEventListener("focus", quietLoad);
     },
-    open: () => (loading = load("open")),
+    open: () => {
+      if (tab === "memory") hsWatch();
+      return (loading = load("open"));
+    },
     relang: () => load(),
     // one of the market's servers up close, from another page (Settings ›
     // Images' Jianmu Image, #2091, Jianmu Image Recognition, and Settings ›
@@ -9380,6 +9470,7 @@ jianmu.plugin("library", (ctx) => {
     redraw: () => { if (lib) render(); },
     // the reader leaving the page: its dialog closed, and what isn't saved
     close: () => { if (modal) closeLibModal(true); else closeModal(); },
+    leave: () => clearTimeout(hsPoll),
     dirty: () => !!lib && (dirty() || memDirty()),
     discard: () => discard(true),
   });

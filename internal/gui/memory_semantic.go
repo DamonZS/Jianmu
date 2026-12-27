@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DamonZS/Jianmu/internal/gateway"
+	"github.com/DamonZS/Jianmu/internal/hindsight"
 	"github.com/DamonZS/Jianmu/internal/memembed"
 	"github.com/DamonZS/Jianmu/internal/memory"
 )
@@ -35,22 +37,21 @@ func memorySemanticRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, memembed.Now())
 	})
-	// {q, status}: the Memory tab's search, as an agent's: the ids found,
-	// best first, without noting them as used. None when search by
-	// meaning is off: the tab filters by words itself.
 	mux.HandleFunc("POST /api/memory/rank", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Q      string `json:"q"`
 			Status string `json:"status"`
+			Scope  string `json:"scope"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 			fail(rw, err)
 			return
 		}
 		out := struct {
-			IDs []string `json:"ids"`
+			IDs       []string `json:"ids"`
+			Hindsight []string `json:"hindsight,omitempty"`
 		}{}
-		if strings.TrimSpace(in.Q) == "" || !memembed.On() {
+		if strings.TrimSpace(in.Q) == "" || (!memembed.On() && !hindsight.Enabled()) {
 			writeJSON(rw, out)
 			return
 		}
@@ -59,8 +60,13 @@ func memorySemanticRoutes(mux *http.ServeMux) {
 			statuses = append(statuses, memory.Superseded)
 		}
 		out.IDs = []string{}
+		query := memory.Query{Text: in.Q, Limit: 200}
+		if in.Scope != "" {
+			query.Scopes = []string{in.Scope}
+		}
 		for _, st := range statuses {
-			hits, err := memory.Rank(memory.Query{Text: in.Q, Status: st, Limit: 200})
+			query.Status = st
+			hits, err := memory.Rank(query)
 			if err != nil {
 				fail(rw, err)
 				return
@@ -68,6 +74,7 @@ func memorySemanticRoutes(mux *http.ServeMux) {
 			for _, h := range hits {
 				out.IDs = append(out.IDs, h.ID)
 			}
+			out.Hindsight = gateway.PanguSearch(r.Context(), query, hits)
 		}
 		writeJSON(rw, out)
 	})

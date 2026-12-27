@@ -1,0 +1,48 @@
+package gui
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/tidwall/gjson"
+)
+
+func TestHindsightMemorySettings(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	mux := http.NewServeMux()
+	memoryRoutes(mux)
+	request := func(method, body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(method, "/api/memory/hindsight", strings.NewReader(body)))
+		return rec
+	}
+	initial := request("GET", "")
+	if initial.Code != 200 || !gjson.Get(initial.Body.String(), "on").Bool() || gjson.Get(initial.Body.String(), "model").String() != "" {
+		t.Fatalf("Pangu Memory should start on with automatic selection: %s", initial.Body)
+	}
+	for _, choice := range []struct{ body, want string }{
+		{`{"on":true,"model":"vendor/small"}`, "vendor/small"},
+		{`{"on":true,"model":""}`, ""},
+	} {
+		if got := request("POST", choice.body); got.Code != 200 {
+			t.Fatalf("save: %d %s", got.Code, got.Body)
+		}
+		got := request("GET", "")
+		data := gjson.Parse(got.Body.String())
+		if !data.Get("on").Bool() || data.Get("model").String() != choice.want || !data.Get("auto").Exists() || data.Get("problem").String() != "gateway" {
+			t.Fatalf("saved settings without gateway: %s", got.Body)
+		}
+	}
+	if got := request("POST", `{"on":true,"model":"missing-provider"}`); got.Code == 200 {
+		t.Fatal("accepted an unqualified extraction model")
+	}
+	if got := request("POST", `{"on":false}`); gjson.Get(got.Body.String(), "state").String() != "off" {
+		t.Fatalf("off: %s", got.Body)
+	}
+	if got := request("GET", ""); got.Code != 200 || gjson.Get(got.Body.String(), "on").Type != gjson.False {
+		t.Fatalf("Pangu Memory ignored the saved off switch: %s", got.Body)
+	}
+}

@@ -1,0 +1,9 @@
+{
+  "name": "jianmu-hindsight",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vectorize-io/hindsight-all": "1.4.1",
+    "@vectorize-io/hindsight-coding-agents": "0.10.1"
+  }
+}

@@ -52,7 +52,10 @@ import (
 	"github.com/DamonZS/Jianmu/internal/mcpauth"
 )
 
-func init() { gateway.MCPHub = theHub{} }
+func init() {
+	gateway.MCPHub = theHub{}
+	gateway.MemoryProject = ProjectAt
+}
 
 // HubEntry is the name of the one entry the hub is given to an agent by.
 const HubEntry = "jianmu"

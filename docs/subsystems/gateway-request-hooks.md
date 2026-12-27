@@ -4,6 +4,17 @@ Opt-in Bun hooks add external context before routing and observe completed repli
 The gateway makes one model request per client request. Tool declarations, tool
 execution and subsequent inference rounds belong to the client.
 
+The built-in [Pangu Memory adapter](memory.md#pangu-memory) runs
+independently of Bun and before the request hooks, once per incoming
+conversation turn, outside the provider retry loop. It covers Chat, Responses
+(including WebSocket turns), Messages, Gemini, the Ollama adapters, Codex
+direct relay, recognized native conversation endpoints, and text turns in
+Realtime. The HTTP paths share `observeReply` with the request hooks; a cut,
+failed or incomplete reply is not retained as a success. A missing Hindsight
+service leaves scoped local recall working. Health checks, metadata, token counts,
+non-conversation media, raw audio frames and internal inference are not
+conversation turns.
+
 ```mermaid
 sequenceDiagram
     participant Client

@@ -521,9 +521,10 @@ type realtimeSession struct {
 	asked string
 	mask  *realtimeMask
 
-	mu      sync.Mutex
-	total   Usage
-	lastErr string
+	mu       sync.Mutex
+	total    Usage
+	lastErr  string
+	remember func(string)
 }
 
 // pipe passes frames both ways until one side ends, then closes the
@@ -603,6 +604,9 @@ func (rs *realtimeSession) copy(ctx context.Context, from, to *websocket.Conn, f
 		}
 		if typ == websocket.MessageText {
 			kind := gjson.GetBytes(b, "type").String()
+			if fromClient && (kind == "conversation.item.create" || kind == "response.create") {
+				b = rs.recallText(kind, b)
+			}
 			switch {
 			case audioFrame(kind):
 			case fromClient && rs.mask != nil:
@@ -614,6 +618,9 @@ func (rs *realtimeSession) copy(ctx context.Context, from, to *websocket.Conn, f
 				if rs.mask != nil {
 					b = rs.mask.in(b)
 				}
+			}
+			if !fromClient && (kind == "response.done" || kind == "error") {
+				rs.retainText(b)
 			}
 		}
 		if err := to.Write(ctx, typ, b); err != nil {

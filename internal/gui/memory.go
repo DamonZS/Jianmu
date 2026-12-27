@@ -68,6 +68,7 @@ func memoryChanged(rw http.ResponseWriter) {
 }
 
 func memoryRoutes(mux *http.ServeMux) {
+	memoryHindsightRoutes(mux)
 	mux.HandleFunc("GET /api/memory", func(rw http.ResponseWriter, r *http.Request) {
 		v, err := readMemory()
 		if err != nil {

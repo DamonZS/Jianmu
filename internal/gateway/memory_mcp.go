@@ -54,7 +54,7 @@ func (s *Server) memoryMCP(w http.ResponseWriter, r *http.Request) {
 	// computer reads or writes it, as the hub gives it (HereOnly). Another
 	// computer's gateway key, which may be a friend's, and a web page,
 	// even one Settings lists, are turned away.
-	if !local(r) || fromBrowser(r) {
+	if !local(r) || !personalMemory(r) {
 		http.Error(w, "jianmu's memory MCP server answers the agents on this computer alone", http.StatusForbidden)
 		return
 	}
@@ -128,7 +128,11 @@ func (s *Server) memoryMCPCall(r *http.Request, m mcpMessage) (any, map[string]a
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": memoryMCPTools()}, nil
+		tools := memoryMCPTools()
+		for _, tool := range hindsightTools(r) {
+			tools = append(tools, tool)
+		}
+		return map[string]any{"tools": tools}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -137,6 +141,9 @@ func (s *Server) memoryMCPCall(r *http.Request, m mcpMessage) (any, map[string]a
 		}
 		if err := json.Unmarshal(m.Params, &p); err != nil {
 			return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
+		}
+		if strings.HasPrefix(p.Name, "hindsight_") {
+			return hindsightTool(r, p.Name, p.Arguments, p.Meta), nil
 		}
 		var a memoryArgs
 		if len(p.Arguments) > 0 {
@@ -149,7 +156,7 @@ func (s *Server) memoryMCPCall(r *http.Request, m mcpMessage) (any, map[string]a
 		var err error
 		switch p.Name {
 		case memorySearchTool:
-			said, err = memorySearch(c, a)
+			said, err = memorySearch(r, c, a)
 		case memorySaveTool:
 			said, err = memorySave(c, a)
 		case memoryForgetTool:
@@ -316,7 +323,7 @@ func memoryNoProject() error {
 	return searchMCPError("there is no project here: the folder you work in isn't known to the memory server. Use scope global, or work in a project folder")
 }
 
-func memorySearch(c memoryCaller, a memoryArgs) (string, error) {
+func memorySearch(r *http.Request, c memoryCaller, a memoryArgs) (string, error) {
 	scopes, err := c.scopes(a.Scope)
 	if err != nil {
 		return "", err
@@ -335,7 +342,12 @@ func memorySearch(c memoryCaller, a memoryArgs) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("memory can't be read now: %v", err)
 	}
-	if len(hits) == 0 {
+	var extra []string
+	if q.Limit > len(hits) {
+		q.Limit -= len(hits)
+		extra = PanguSearch(r.Context(), q, hits)
+	}
+	if len(hits)+len(extra) == 0 {
 		if strings.TrimSpace(a.Query) == "" {
 			return "Nothing is remembered here yet.", nil
 		}
@@ -345,6 +357,9 @@ func memorySearch(c memoryCaller, a memoryArgs) (string, error) {
 	for _, h := range hits {
 		b.WriteString(memoryLine(h.Memory, c))
 		b.WriteString("\n")
+	}
+	for _, text := range extra {
+		b.WriteString("[Hindsight] " + text + "\n")
 	}
 	return strings.TrimSpace(b.String()), nil
 }

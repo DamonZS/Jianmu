@@ -333,7 +333,7 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost && rest == "/responses" {
 		withGatewaySession(w, r)
-		var recorded, hooked func()
+		var recorded, remembered, hooked func()
 		w, recorded = recordConversation(w, r, provider.Responses, body)
 		defer recorded()
 		// and the tool loop it may be stuck in spends that sign-in's
@@ -341,6 +341,8 @@ func (s *Server) codexBackend(w http.ResponseWriter, r *http.Request) {
 		if s.stoppedToolLoop(w, r, provider.Responses, body) {
 			return
 		}
+		w, body, remembered = hindsightTurn(w, r, provider.Responses, body)
+		defer remembered()
 		// Codex's own sign-in: the request hooks, not the middleware
 		w, body, hooked = gatewayHooks(w, r, provider.Responses, body)
 		defer hooked()

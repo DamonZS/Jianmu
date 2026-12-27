@@ -396,6 +396,11 @@ func (s *Server) nativeAny(w http.ResponseWriter, r *http.Request, p provider.Pr
 			fail(http.StatusForbidden, msg)
 			return
 		}
+		if chatProto, ok := nativeChatProto(at.Path); ok {
+			var done func()
+			w, body, done = hindsightTurn(w, r, chatProto, body)
+			defer done()
+		}
 		if redactionWantedFor(r.Context()) && !p.SkipsRedaction() {
 			var v any
 			dec := json.NewDecoder(bytes.NewReader(body))
@@ -499,4 +504,22 @@ func (s *Server) nativeAny(w http.ResponseWriter, r *http.Request, p provider.Pr
 		ProviderKeyID: provider.KeyID(p.Key), ProviderKeyName: p.KeyName,
 		Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, CacheWrite1h: u.CacheWrite1h, Reasoning: u.Reasoning,
 		Millis: call.Millis, Status: call.Status, Session: sessionOf(r.Header)})
+}
+
+func nativeChatProto(path string) (provider.Protocol, bool) {
+	p := strings.Trim(path, "/")
+	if p == "" {
+		return "", false
+	}
+	switch {
+	case p == "chat/completions" || strings.HasSuffix(p, "/chat/completions"):
+		return provider.Chat, true
+	case p == "responses" || strings.HasSuffix(p, "/responses"):
+		return provider.Responses, true
+	case p == "messages" || strings.HasSuffix(p, "/messages"):
+		return provider.Anthropic, true
+	case strings.HasSuffix(p, ":generateContent") || strings.HasSuffix(p, ":streamGenerateContent"):
+		return provider.Gemini, true
+	}
+	return "", false
 }

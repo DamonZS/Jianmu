@@ -43,6 +43,8 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, from provide
 	if s.stoppedToolLoop(w, r, from, body) {
 		return
 	}
+	w, body, remembered := hindsightTurn(w, r, from, body)
+	defer remembered()
 	w, body, hooked := gatewayHooks(w, r, from, body)
 	defer hooked()
 	agents := gwmw.AgentsWanted(middlewareWanted)

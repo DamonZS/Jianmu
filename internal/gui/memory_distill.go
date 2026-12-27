@@ -68,10 +68,7 @@ func readDistill() (*distillView, error) {
 	return v, nil
 }
 
-// distillAuto is the model conversations are read with when none is
-// picked: the small model jianmu picks to describe images, one of the
-// user's own subscriptions first (gateway.AutoVision).
-func distillAuto() string { return gateway.AutoVision() }
+func distillAuto() string { return gateway.AutoMemory() }
 
 // distillComplete sends one request through the gateway this process
 // serves, as any agent's goes: routed, masked and counted, under the
@@ -90,7 +87,7 @@ func distillComplete(ctx context.Context, model, effort, system, user string) (s
 		return "", err
 	}
 	body = gateway.WithSideEffort(body, model, effort)
-	req, err := http.NewRequestWithContext(ctx, "POST", gateway.URL()+"/v1/messages", strings.NewReader(string(body)))
+	req, err := http.NewRequestWithContext(gateway.MemoryInference(ctx, model), "POST", gateway.URL()+"/v1/messages", strings.NewReader(string(body)))
 	if err != nil {
 		return "", err
 	}

@@ -1,0 +1,97 @@
+package hindsight
+
+import (
+	"encoding/json"
+	"errors"
+	"log"
+	"os"
+	"strings"
+	"sync/atomic"
+
+	"github.com/DamonZS/Jianmu/internal/appdir"
+	"github.com/DamonZS/Jianmu/internal/edit"
+	"github.com/DamonZS/Jianmu/internal/filelock"
+)
+
+type Config struct {
+	On    bool   `json:"on"`
+	Model string `json:"model"`
+}
+
+type View struct {
+	Config
+	State   string `json:"state"`
+	Problem string `json:"problem,omitempty"`
+}
+
+var status atomic.Pointer[View]
+var wake = make(chan struct{}, 1)
+
+func Enabled() bool {
+	current := status.Load()
+	return current != nil && current.On
+}
+
+func path() string { return appdir.Join(appdir.Config(), "hindsight.json") }
+
+func load() (Config, error) {
+	var cfg Config
+	data, err := os.ReadFile(path())
+	if errors.Is(err, os.ErrNotExist) {
+		return Config{On: true}, nil
+	}
+	if err != nil {
+		return cfg, err
+	}
+	err = json.Unmarshal(data, &cfg)
+	return cfg, err
+}
+
+func Read() (View, error) {
+	cfg, err := load()
+	if err != nil || !cfg.On {
+		return View{Config: cfg, State: "off"}, err
+	}
+	current := status.Load()
+	if current == nil {
+		return View{Config: cfg, State: "degraded", Problem: "gateway"}, nil
+	}
+	if current.Config != cfg {
+		return View{Config: cfg, State: "starting"}, nil
+	}
+	return *current, nil
+}
+
+func Save(cfg Config) error {
+	if cfg.Model != "" && (!strings.Contains(cfg.Model, "/") || strings.ContainsAny(cfg.Model, "\r\n\x00")) {
+		return errors.New("expected provider/model")
+	}
+	unlock, held := filelock.Lock(path()+".lock", filelock.Wait)
+	if !held {
+		return errors.New("hindsight.json is held by another jianmu")
+	}
+	defer unlock()
+	if _, err := load(); err != nil {
+		return err
+	}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	if err := edit.WriteAtomic(path(), data); err != nil {
+		return err
+	}
+	select {
+	case wake <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+func report(cfg Config, state, problem string) {
+	next := &View{Config: cfg, State: state, Problem: problem}
+	prev := status.Swap(next)
+	if problem != "" && (prev == nil || *prev != *next) {
+		log.Printf("Hindsight: %s unavailable; continuing with local memories", problem)
+	}
+}

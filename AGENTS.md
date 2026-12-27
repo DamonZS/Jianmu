@@ -1,5 +1,9 @@
 # Notes for coding agents
 
+## 盘古记忆（2026-12-27）
+
+见 [盘古记忆](docs/subsystems/memory.md#pangu-memory)。资源库的「记忆」标签直接改名「盘古记忆」，保留 `memory` 标识。页内「对话记忆」默认开启，尊重手动关闭。合并建木生效记忆与原版 Hindsight 的召回、搜索，不迁移旧数据。建木记忆按全局、当前项目、当前 Agent 隔离；共享访客不读本机记忆。保持 `hindsight.json`、MCP 工具名及接口兼容。启用后所有受支持的网关对话统一处理，Hindsight 故障时仍使用建木记忆并放行，不改变供应商重试。建木管理本机服务，提取走建木供应商，默认按近期实测速率选最快的可用文本模型，允许手动指定。不得把注入内容或记忆提取请求回写为新对话。
+
 ## Artifacts CLI ordering (2026-12-18)
 
 Release `50300481733`: `PublishPage` records milliseconds and `List` breaks
