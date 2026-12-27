@@ -154,7 +154,10 @@ const problems = {
   uvx: "uvx isn't installed",
   model: "No model is available",
   runtime: "The runtime couldn't start",
-  daemon: "The local service stopped",
+  startup: "The local memory service couldn't start",
+  timeout: "The local memory service timed out during startup",
+  port: "Port 9078 is in use",
+  daemon: "The local memory service isn't responding",
   request: "A request failed",
   write: "Writing a memory failed",
   gateway: "The gateway isn't available",
@@ -440,13 +443,20 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     for (const [problem, why] of Object.entries(problems)) {
       const sent = [];
       const mem = memories();
-      const hs = hindsight({ on: true, state: "degraded", problem });
+      const hs = hindsight({ on: true, state: "degraded", problem, model: "dt/m1" });
       const [ctx, page] = await open("en", 980, hs, mem, distill(), sent);
       const row = page.locator(`${view} .lib-memhindsight`);
       const text = await row.locator(".sub.err").textContent();
       assert.equal(text, words.en.degraded.replace("{problem}", why), problem + ": " + text);
       assert.equal(await row.locator("button.lib-switch").getAttribute("aria-checked"), "true");
       assert.equal(await row.locator(".lib-hsmodel").count(), 1, problem + ": no model picker");
+      const retry = row.locator(".lib-memory-retry");
+      if (["startup", "timeout", "port", "daemon"].includes(problem)) {
+        await retry.click();
+        await row.locator(".sub", { hasText: words.en.ready }).waitFor({ timeout: 8000 });
+        assert.deepEqual(sent.findLast(item => item.path === "/api/memory/hindsight")?.body, { on: true, model: "dt/m1" });
+      }
+      assert.equal(await retry.count(), 0);
       await ctx.close();
     }
 

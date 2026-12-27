@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/DamonZS/Jianmu/internal/appdir"
+	"github.com/DamonZS/Jianmu/internal/edit"
 	"github.com/DamonZS/Jianmu/internal/proc"
 )
 
@@ -150,6 +151,7 @@ func manage(ctx context.Context, handler ModelHandler, auto func() string) {
 			report(previous, "degraded", problem)
 			retry = time.Now().Add(time.Minute)
 		case <-wake:
+			retry = time.Time{}
 		case <-tick.C:
 		}
 	}
@@ -168,10 +170,33 @@ func stage(ctx context.Context, dir string) error {
 	}
 	lock, _ := files.ReadFile("package-lock.json")
 	installed, _ := os.ReadFile(filepath.Join(dir, ".installed"))
-	_, coreErr := os.Stat(filepath.Join(dir, "node_modules", "@vectorize-io", "hindsight-coding-agents", "dist", "dsh.js"))
-	if bytes.Equal(installed, lock) && coreErr == nil {
-		return nil
+	dist := filepath.Join(dir, "node_modules", "@vectorize-io", "hindsight-coding-agents", "dist")
+	source := filepath.Join(dist, "dsh.js")
+	if _, err := os.Stat(source); err != nil || !bytes.Equal(installed, lock) {
+		if err := installRuntime(ctx, dir, lock); err != nil {
+			return err
+		}
 	}
+	data, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	return edit.WriteAtomic(filepath.Join(dist, "jianmu-dsh.mjs"), []byte(agentLabels.Replace(string(data))))
+}
+
+var agentLabels = strings.NewReplacer(
+	"**From Hindsight memory", "**jianmu",
+	"credit any hit you use.", "credit any hit you use as 🧠 jianmu (<page>).",
+	"Hindsight page", "jianmu page",
+	"a Hindsight memory", "a jianmu memory",
+	"Hindsight tools", "jianmu tools",
+	"Hindsight runtime diagnostics", "jianmu runtime diagnostics",
+	"Hindsight is still learning", "jianmu is still learning",
+	"retrieved by Hindsight", "retrieved by jianmu",
+	`/from hindsight memory/i`, `/from hindsight memory|🧠\s*\**jianmu\b/i`,
+)
+
+func installRuntime(ctx context.Context, dir string, lock []byte) error {
 	if proc.Isolated() {
 		return errors.New("Hindsight runtime installation disabled in the test sandbox")
 	}
@@ -265,10 +290,19 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, model string) 
 	}()
 	start, cancel := context.WithTimeout(ctx, 8*time.Minute)
 	defer cancel()
-	var ready bool
+	var state string
 	params := map[string]string{"model": model, "url": "http://" + listener.Addr().String() + "/v1", "port": apiPort}
-	if client.call(start, "start", params, &ready) != nil || !ready {
-		return "daemon"
+	if err := client.call(start, "start", params, &state); errors.Is(err, context.DeadlineExceeded) {
+		return "timeout"
+	} else if err != nil {
+		return "startup"
+	}
+	switch state {
+	case "ready":
+	case "port", "timeout":
+		return state
+	default:
+		return "startup"
 	}
 	consoleCtx, stopConsole := context.WithCancel(ctx)
 	client.console.ctx = consoleCtx
@@ -276,24 +310,41 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, model string) 
 		stopConsole()
 		client.console.wait()
 	}()
+	return client.monitor(ctx)
+}
+
+func (client *Client) monitor(ctx context.Context) string {
 	running.Store(client)
 	defer running.Store(nil)
-	report(cfg, "ready", "")
+	report(client.cfg, "ready", "")
 	check := time.NewTicker(15 * time.Second)
 	defer check.Stop()
+	misses := 0
 	for {
 		select {
 		case <-ctx.Done():
 			return ""
 		case <-check.C:
-			probe, stop := context.WithTimeout(ctx, 4*time.Second)
-			var ok bool
-			err := client.call(probe, "health", struct{}{}, &ok)
+			probe, stop := context.WithTimeout(ctx, 5*time.Second)
+			var state string
+			err := client.call(probe, "health", struct{}{}, &state)
 			stop()
-			if err != nil || !ok {
+			if err == nil && state == "ready" {
+				misses = 0
+				running.Store(client)
+				report(client.cfg, "ready", "")
+				continue
+			}
+			running.Store(nil)
+			report(client.cfg, "degraded", "request")
+			if err == nil && state == "alive" {
+				misses = 0
+				continue
+			}
+			misses++
+			if misses >= 3 || errors.Is(err, rpc.ErrShutdown) || errors.Is(err, io.ErrUnexpectedEOF) {
 				return "daemon"
 			}
-			report(cfg, "ready", "")
 		}
 	}
 }

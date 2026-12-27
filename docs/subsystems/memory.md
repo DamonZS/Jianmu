@@ -123,6 +123,9 @@ Hindsight processing; neither store is deleted.
 `GET /api/memory/hindsight` and `POST` with
 `{on,model}` expose the saved choice, `auto`, `state` and a fixed `problem`
 code on failure. `hindsight.json` beside `memory.json` holds only the choice.
+**Try again** resubmits the current choice after a startup error, timeout,
+port conflict or unresponsive service. This skips the one-minute retry delay
+without restarting an already running service.
 
 For a local user's turn, [scoped recall](../../internal/memory/pangu.go)
 reads active global, current project and current agent memories. It adds
@@ -173,6 +176,11 @@ The latter starts `hindsight-embed` 1.4.1, which downloads its API, embedded
 PostgreSQL and local embedding/reranking model dependencies. Allow several
 minutes and disk space for these downloads. The loopback service uses port
 9078 and a private home under `hindsight` in the configuration directory.
+Before restarting its profile the bridge checks `/health/live` and waits for
+the old listener to go away. During use, a failed `/health` readiness check
+switches chats to local memories. If `/health/live` still answers `alive`,
+the same service resumes on recovery. Three consecutive failed probes or a
+closed bridge connection trigger a restart instead.
 Windows PostgreSQL checks its companion executables through `ComSpec`; the
 child-only [launcher](../../internal/hindsight/postgres_windows.go) uses
 `cmd /d` so an AutoRun banner can't corrupt the version string.
@@ -183,8 +191,11 @@ user prompts to `onPrompt`, places the returned context on user text, and
 passes successful transcripts to `onTranscript`. The upstream session
 cadence, reflect/pages/recall fallback and knowledge pages belong to that
 runtime. Its tool specifications and handlers are available alongside the
-three original tools through the local Jianmu Memory MCP server. Reconnect
-the MCP client if it cached the tool list before Hindsight started.
+three original tools through the local Jianmu Memory MCP server. At startup
+Jianmu derives a cached adapter from the pinned package. Its prompt and MCP
+templates credit `🧠 jianmu (<page>)` without rewriting page titles, stored
+content or protocol names. Reconnect clients that cached the old tool list
+and start a fresh conversation to pick up the new instructions.
 
 The [gateway adapter](../../internal/gateway/hindsight.go) scopes local
 conversations by the `memory.ProjectOf` key or a personal bank without a
@@ -209,7 +220,8 @@ back to the first eligible model if none is measured. No synthetic speed
 probes are sent. Missing prerequisites or a stopped service leave the
 conversation route working. Startup is retried in the background.
 
-Verification: `go test -tags nogui ./internal/memory ./internal/gateway ./internal/gui -run 'TestPangu|TestHindsight'`
+Verification: `go test -tags nogui ./internal/hindsight` and
+`go test -tags nogui ./internal/memory ./internal/gateway ./internal/gui -run 'TestPangu|TestHindsight'`
 and `internal/gui/tests/library-memory-hindsight.test.cjs`.
 
 ### Other memory services

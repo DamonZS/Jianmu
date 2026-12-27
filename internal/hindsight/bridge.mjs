@@ -4,10 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { HindsightServer } from '@vectorize-io/hindsight-all';
 
 process.env.HINDSIGHT_CONFIG = join(homedir(), 'gateway-projects.json');
-const { toolTemplate, toDshParameters } = await import('@vectorize-io/hindsight-coding-agents/dsh');
+const { toolTemplate, toDshParameters } = await import(new URL('./jianmu-dsh.mjs', import.meta.resolve('@vectorize-io/hindsight-coding-agents/dsh')));
 
 const workspaces = new Map();
 const mapPathToBank = Object.create(null);
@@ -16,7 +17,7 @@ let server;
 
 async function start({ url, model, port }) {
   process.env.HINDSIGHT_EMBED_DAEMON_STARTUP_TIMEOUT = '420';
-  server = new HindsightServer({
+  const local = new HindsightServer({
     profile: 'jianmu', port: Number(port), embedVersion: '1.4.1', readyTimeoutMs: 180000,
     env: {
       HINDSIGHT_API_LLM_PROVIDER: 'openai', HINDSIGHT_API_LLM_BASE_URL: url,
@@ -27,17 +28,39 @@ async function start({ url, model, port }) {
       HINDSIGHT_API_KB_EMBEDDINGS_PROVIDER: process.env.HINDSIGHT_API_KB_EMBEDDINGS_PROVIDER || 'local',
     },
   });
-  if (await server.checkHealth()) {
-    await server.stop();
-    if (await server.checkHealth()) throw new Error('port busy');
+  const previous = await liveness(local);
+  if (previous === 'port') return 'port';
+  if (previous === 'alive') {
+    await local.stop();
+    const deadline = Date.now() + 15000;
+    while (await liveness(local) !== 'down') {
+      if (Date.now() >= deadline) return 'port';
+      await delay(250);
+    }
   }
-  await server.start();
+  server = local;
+  try {
+    await server.start();
+  } catch (error) {
+    if (/port busy|address already in use|port \d+ is in use/i.test(error.message)) return 'port';
+    if (/did not become ready|timed out|startup timeout|failed to start \(timeout\)/i.test(error.message)) return 'timeout';
+    return 'startup';
+  }
   process.env.HINDSIGHT_SERVER_MODE = 'self-hosted';
   process.env.HINDSIGHT_API_URL = server.getBaseUrl();
   process.env.HINDSIGHT_AUTO_UPDATE = 'false';
   writeFileSync(process.env.HINDSIGHT_CONFIG, '{}', { mode: 0o600 });
   process.env.HINDSIGHT_BANK_ID_TEMPLATE = 'jianmu::{project}';
-  return true;
+  return 'ready';
+}
+
+async function liveness(service) {
+  const response = await fetch(service.getBaseUrl() + '/health/live', {
+    signal: AbortSignal.timeout(2000), redirect: 'error',
+  }).catch(() => null);
+  if (!response) return 'down';
+  const body = await response.json().catch(() => null);
+  return response.ok && body?.status === 'alive' ? 'alive' : 'port';
 }
 
 function workspace({ bank, project }) {
@@ -103,7 +126,7 @@ async function curate({ bank, name, arguments: body }) {
 
 async function dispatch(method, input) {
   if (method === 'start') return start(input);
-  if (method === 'health') return server.checkHealth();
+  if (method === 'health') return await server.checkHealth() ? 'ready' : liveness(server);
   if (method === 'recall') return recall(input);
   if (method === 'curate') return curate(input);
   const core = workspace(input);
@@ -141,7 +164,7 @@ lines.on('line', async line => {
 lines.on('close', async () => {
   await Promise.all([...workspaces.values()].map(core => core.flush()));
   await server?.stop();
-  if (process.platform === 'win32' && server && !await server.checkHealth()) {
+  if (process.platform === 'win32' && server && await liveness(server) === 'down') {
     try {
       execFileSync('uvx', ['--offline', '--from', 'hindsight-api@1.4.1', 'python', '-c',
         'import pg0, sys; pg0.stop(sys.argv[1])', instanceName], { windowsHide: true, timeout: 5000, stdio: 'ignore' });

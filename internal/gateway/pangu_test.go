@@ -137,7 +137,7 @@ func TestPanguMemorySearch(t *testing.T) {
 	})
 	handler := New().Handler()
 	result, failed := memPost(t, handler, memorySearchTool, `{"query":"build","limit":2}`)
-	if failed || !strings.Contains(result, kept.ID) || strings.Count(result, kept.Text) != 1 || !strings.Contains(result, "[Hindsight] Build using comet") || strings.Contains(result, "Other build") {
+	if failed || !strings.Contains(result, kept.ID) || strings.Count(result, kept.Text) != 1 || !strings.Contains(result, "[jianmu] Build using comet") || strings.Contains(result, "Other build") {
 		t.Fatalf("joint search: %s", result)
 	}
 	for _, args := range []string{`{}`, `{"query":"build","kind":"fact"}`, `{"query":"build","tags":["local"]}`} {
@@ -165,12 +165,12 @@ func TestPanguSearchScopes(t *testing.T) {
 	var last hindsight.Input
 	useHindsight(t, func(ctx context.Context, method string, in hindsight.Input) (json.RawMessage, error) {
 		last = in
-		return json.RawMessage(`[{"bank":"personal","id":"fact-1","text":"Project records","type":"world","documentId":"doc-1"},{"bank":"personal","id":"fact-2","text":"project  records!","type":"world","documentId":"doc-2"},{"bank":"personal","id":"fact-3","text":"Other records","type":"experience","documentId":"doc-3"}]`), nil
+		return json.RawMessage(`[{"bank":"personal","id":"fact-1","text":"Project records","type":"world","documentId":"doc-1"},{"bank":"personal","id":"fact-2","text":"project  records!","type":"world","documentId":"doc-2"},{"bank":"personal","id":"fact-3","text":"Hindsight page records","type":"experience","documentId":"doc-3"}]`), nil
 	})
 	handler := New().Handler()
 	for scope, want := range map[string][]string{"global": {"personal"}, "project": {project}, "all": {"personal", project}} {
 		got, failed := memPost(t, handler, memorySearchTool, `{"scope":"`+scope+`","query":"records"}`, MemoryCwdHeader, dir)
-		if failed || got != "[Hindsight] Project records\n[Hindsight] Other records" || last.Bank != "" || !slices.Equal(last.Banks, want) {
+		if failed || got != "[jianmu] Project records\n[jianmu] Hindsight page records" || last.Bank != "" || !slices.Equal(last.Banks, want) {
 			t.Fatalf("scope %s: %q %+v", scope, got, last)
 		}
 	}
@@ -181,7 +181,7 @@ func TestPanguSearchScopes(t *testing.T) {
 	got := PanguSearch(t.Context(), query, nil)
 	want := []memory.RecallHit{
 		{Bank: "personal", ID: "fact-1", Text: "Project records", Type: "world", DocumentID: "doc-1"},
-		{Bank: "personal", ID: "fact-3", Text: "Other records", Type: "experience", DocumentID: "doc-3"},
+		{Bank: "personal", ID: "fact-3", Text: "Hindsight page records", Type: "experience", DocumentID: "doc-3"},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("recall metadata: %+v", got)

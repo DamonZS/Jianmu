@@ -1704,7 +1704,10 @@ jianmu.plugin("library", (ctx) => {
           uvx: "uvx isn't installed",
           model: "No model is available",
           runtime: "The runtime couldn't start",
-          daemon: "The local service stopped",
+          startup: "The local memory service couldn't start",
+          timeout: "The local memory service timed out during startup",
+          port: "Port 9078 is in use",
+          daemon: "The local memory service isn't responding",
           request: "A request failed",
           write: "Writing a memory failed",
           gateway: "The gateway isn't available",
@@ -1723,6 +1726,12 @@ jianmu.plugin("library", (ctx) => {
       ...models.map((m) => ({ v: m.id, name: m.name || m.id, note: m.providerName || "", literalName: true }))],
     h.model || "", (v) => v !== (h.model || "") && hsChange(h.on, v), "Model", "", "left", false, models.length > 8 ? "Search models" : ""));
     if (!h.model) pick.title = h.auto ? t("Fastest available model: {model}", { model: modelName(h.auto) }) : t("No models");
+    if (err && ["startup", "timeout", "port", "daemon"].includes(h.problem)) {
+      acts.append(button(t("Try again"), "action lib-memory-retry", (_, retry) => {
+        retry.disabled = true;
+        hsChange(true, h.model || "");
+      }));
+    }
     acts.append(button(t("Agents"), "action", () => show("agents")));
     acts.append(pick);
     acts.append(toggle(h.on, t("Conversation memory"), (on) => hsChange(on, h.model || "")));

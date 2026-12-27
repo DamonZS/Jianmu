@@ -70,7 +70,7 @@ func hindsightInput(r *http.Request, dir, query string) hindsight.Input {
 }
 
 func panguRecall(r *http.Request, call hindsightRequest, input hindsight.Input, system string) string {
-	end := noteWait(r.Context(), "Hindsight")
+	end := noteWait(r.Context(), "jianmu")
 	defer end()
 	var block string
 	if call != nil {
@@ -145,7 +145,7 @@ func hindsightTool(r *http.Request, name string, args, meta json.RawMessage) any
 			return result
 		}
 	}
-	return toolResult("Hindsight is unavailable", true)
+	return toolResult("jianmu memory is unavailable", true)
 }
 
 func hindsightPrompt(r *http.Request, query string) (string, func(string)) {
