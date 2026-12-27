@@ -60,10 +60,21 @@ function server(lang, mem, dist, hs, sent) {
     }
     if (url.pathname === "/api/memory/distill") return route.fulfill({ json: dist });
     if (url.pathname === "/api/memory/semantic") return route.fulfill({ json: null });
+    if (url.pathname === "/api/memory/console") {
+      const body = route.request().postDataJSON();
+      sent.push({ path: url.pathname, body });
+      if (hs.consoleError) return route.fulfill({ json: { state: "install" } });
+      if (!hs.started) { hs.started = true; return route.fulfill({ json: { state: "starting" } }); }
+      return route.fulfill({ json: { state: "ready", url: "http://localhost:18321", banks: [{ id: "personal", scope: "global", count: 2 }] } });
+    }
+    if (url.pathname === "/api/memory/curate") {
+      sent.push({ path: url.pathname, body: route.request().postDataJSON() });
+      return route.fulfill({ status: 204 });
+    }
     if (url.pathname === "/api/memory/rank") {
       const body = route.request().postDataJSON();
       sent.push({ path: url.pathname, body });
-      return route.fulfill({ json: { ids: [], hindsight: ["Use pnpm for the docs site"] } });
+      return route.fulfill({ json: { ids: [], hindsight: ["Use pnpm for the docs site"], hits: hs.hits } });
     }
     if (url.pathname === "/api/memory/claudemem") return route.fulfill({ json: { found: false, new: 0 } });
     if (url.pathname === "/api/memory") {
@@ -142,6 +153,54 @@ const problems = {
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
+  test(engine + ": Pangu tools open the managed bank and corrections stay with the source", async (t) => {
+    const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+    t.after(() => browser.close());
+    const ctx = await browser.newContext({ viewport: { width: 660, height: 633 }, reducedMotion: "reduce" });
+    await ctx.addInitScript(() => localStorage.setItem("jianmu.libTab", "memory"));
+    const page = await ctx.newPage();
+    const sent = [];
+    const hit = { bank: "personal", id: "123e4567-e89b-12d3-a456-426614174000", type: "world", text: "Use pnpm for the docs site", documentId: "doc1" };
+    const hs = hindsight({ hits: [hit], consoleError: true });
+    const fixture = server("en", memories(), distill(), hs, sent);
+    await page.route("**/*", route => new URL(route.request().url()).port === "18321"
+      ? route.fulfill({ contentType: "text/html", body: "<p>Managed bank</p>" }) : fixture(route));
+    await page.goto("http://localhost:18320/");
+    await page.locator('button[data-view="library"]').click();
+    await page.locator('[data-memory-view="home"]').click();
+    const modal = page.locator("#modal");
+    await modal.getByText("Try again", { exact: true }).waitFor();
+    hs.consoleError = false;
+    await modal.getByText("Try again", { exact: true }).click();
+    const frame = modal.locator("iframe");
+    await frame.waitFor();
+    assert.equal(await frame.getAttribute("src"), "http://localhost:18321/banks/jianmu%3A%3Apersonal?view=home");
+    assert.deepEqual(sent.filter(item => item.path === "/api/memory/console").map(item => item.body.start), [true, true, false]);
+    await modal.getByText("Close", { exact: true }).click();
+    await modal.waitFor({ state: "hidden" });
+    await page.locator(".lib-memory-more").click();
+    await page.locator(".proto-menu .pm-item", { hasText: "Bank operations" }).click();
+    await frame.waitFor();
+    assert.match(await frame.getAttribute("src"), /view=profile&bankConfigTab=operations$/);
+    await modal.getByText("Close", { exact: true }).click();
+    await modal.waitFor({ state: "hidden" });
+    await page.locator("input.lib-memq").fill("pnpm");
+    await page.locator(".lib-memrecall button").click();
+    assert.match(await modal.textContent(), /doc1/);
+    await modal.locator("textarea").fill("Use pnpm everywhere");
+    await modal.getByText("Save", { exact: true }).click();
+    await modal.waitFor({ state: "hidden" });
+    assert.deepEqual(sent.findLast(item => item.path === "/api/memory/curate")?.body, { id: hit.id, bank: hit.bank, text: "Use pnpm everywhere" });
+    await page.locator(".lib-memrecall button").click();
+    await modal.getByText("Invalidate memory", { exact: true }).click();
+    assert.equal(sent.filter(item => item.path === "/api/memory/curate").length, 1);
+    await modal.getByText("Confirm invalidation", { exact: true }).click();
+    await modal.getByText("Undo", { exact: true }).click();
+    await modal.getByText("Invalidate memory", { exact: true }).waitFor();
+    assert.deepEqual(sent.filter(item => item.path === "/api/memory/curate").slice(1).map(item => item.body.state), ["invalidated", "valid"]);
+    assert.equal(sent.filter(item => item.path === "/api/memory").length, 0);
+  });
+
   test(engine + ": Hindsight has its own row, switch, model and status in the Memory tab", async (t) => {
     assert(["chromium", "webkit"].includes(engine), "BROWSER must be chromium or webkit");
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));

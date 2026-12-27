@@ -118,8 +118,8 @@ Library → **Pangu Memory** (资源库 → 盘古记忆) combines active Jianmu
 and local Hindsight recall. **Conversation memory** (对话记忆) is on by
 default when `hindsight.json` is absent. A saved off choice survives restarts.
 It is independent of the instruction digest and Learn from conversations.
-Turning it off stops the
-combined lookup and new Hindsight processing; neither store is deleted.
+Turning it off stops the combined lookup, the managed console and new
+Hindsight processing; neither store is deleted.
 `GET /api/memory/hindsight` and `POST` with
 `{on,model}` expose the saved choice, `auto`, `state` and a fixed `problem`
 code on failure. `hindsight.json` beside `memory.json` holds only the choice.
@@ -136,14 +136,25 @@ does not erase facts Hindsight independently learned from conversations.
 While the service starts or is unavailable, local recall still works.
 
 Search in **In use** or ask an agent to `memory_search`. The local rows keep
-their IDs and actions. Additional Hindsight matches are labeled, read-only
-and excluded from bulk actions. The tab's All search looks in local personal
+their IDs and actions. Additional Hindsight matches are labeled and excluded
+from Jianmu's bulk actions. Local users can correct, invalidate or restore a
+source fact from Details. Observations are derived and remain read-only.
+`POST /api/memory/curate` accepts a personal or project bank, fact UUID and
+one of `text` or `state` (`invalidated` or `valid`), never a destination URL.
+The tab's All search looks in local personal
 and project banks, never shared banks. It checks up to 1,000 recent banks
 in batches of four within five seconds, returning up to 200 additional
 results. A selected project or global filter restricts the bank. MCP searches
 only the caller's scopes, filling the requested limit with local hits first.
 Empty queries, agent-only, kind and tag filters use Jianmu alone. A search
 calls the local recall API without starting a plugin session or Git seeding.
+
+The [integrated console and feature checklist](pangu-console.md) cover the
+native graph, knowledge pages and document banks, advanced Recall/Reflect,
+source documents, sessions, configurations, logs and operations. The local
+window requests `POST /api/memory/console` with `{start:true}` on demand,
+then `{start:false}` to check readiness. Only the managed Hindsight client
+can start it. A failed console install does not stop conversation memory.
 
 The process listening for the gateway owns [the service](../../internal/hindsight/service.go).
 It needs Node.js 22+, npm and uvx (uv) on PATH. The first start uses the
@@ -396,7 +407,8 @@ meaning, since it downloads a model (~135 MB).
 - Every search goes through it: the MCP server's `memory_search` and the
   Pangu Memory tab, which asks `POST /api/memory/rank` `{q, status, scope?}` (ids, best
   first, not noted as used; null when both searches are off, plus optional
-  `hindsight` text results for Pangu Memory) and lists what it ranked
+  `hindsight` text results and structured `hits` with bank, ID, type and
+  source document for Pangu Memory) and lists what it ranked
   first, then what holds the words. `GET`/`POST /api/memory/semantic`
   `{on}` give the row its state: the download's progress, the memories
   read, and why either failed.

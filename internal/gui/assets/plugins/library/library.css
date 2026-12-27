@@ -921,6 +921,19 @@ body.window .lib-list .lib-row { --lib-indent: 38px; }
 
 /* Memory: the digest switch, a search with its filters, and the memories */
 .lib-memcard { margin-bottom: 12px; }
+.lib-memory-tools { margin: 0 0 12px; }
+.lib-memory-tools .lib-memory-more { height: 28px; color: var(--fg); }
+.modal.lib:has(.lib-memory-console) { padding: var(--grip-h) 8px 8px; }
+.modal.lib .dialog:has(.lib-memory-console) { width: 100%; height: 100%; }
+.lib-memory-console { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.lib-memory-console .ehead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.lib-console-bank { color: var(--fg); max-width: min(200px, 40vw); }
+.lib-console-bank span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-console-area { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.lib-console-frame { width: 100%; height: 100%; border: none; background: var(--card); }
+.lib-recall-detail .ebody > * { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.lib-recall-detail textarea { width: 100%; white-space: pre-wrap; }
+.lib-recall-detail .bar { flex-wrap: wrap; }
 .lib-memhindsight .sub { white-space: normal; line-height: 1.45; overflow-wrap: anywhere; }
 .lib-memhindsight .sub.err { color: var(--red); }
 .lib-memhindsight .lib-hsmodel { height: 28px; max-width: min(220px, 100%); color: var(--fg); }

@@ -14,15 +14,17 @@ const mapPathToBank = Object.create(null);
 const instanceName = 'jianmu-' + createHash('sha256').update(homedir()).digest('hex').slice(0, 16);
 let server;
 
-async function start({ url, model }) {
+async function start({ url, model, port }) {
   process.env.HINDSIGHT_EMBED_DAEMON_STARTUP_TIMEOUT = '420';
   server = new HindsightServer({
-    profile: 'jianmu', port: 9078, embedVersion: '1.4.1', readyTimeoutMs: 180000,
+    profile: 'jianmu', port: Number(port), embedVersion: '1.4.1', readyTimeoutMs: 180000,
     env: {
       HINDSIGHT_API_LLM_PROVIDER: 'openai', HINDSIGHT_API_LLM_BASE_URL: url,
       HINDSIGHT_API_LLM_MODEL: model, HINDSIGHT_API_LLM_API_KEY: 'jianmu-hindsight',
       HINDSIGHT_API_DATABASE_URL: `pg0://${instanceName}?data_dir=` + encodeURIComponent(join(homedir(), 'database')),
       HINDSIGHT_API_HOST: '127.0.0.1',
+      HINDSIGHT_API_ENABLE_BANK_LLM_HEALTH: 'true',
+      HINDSIGHT_API_KB_EMBEDDINGS_PROVIDER: process.env.HINDSIGHT_API_KB_EMBEDDINGS_PROVIDER || 'local',
     },
   });
   if (await server.checkHealth()) {
@@ -76,22 +78,34 @@ async function recall({ bank, banks, query }) {
     });
     if (result.status === 404) return [];
     if (!result.ok) throw new Error('recall');
-    return (await result.json()).results.map(hit => hit.text);
+    return (await result.json()).results.map(hit => ({
+      bank: id, id: hit.id, text: hit.text, type: hit.type, documentId: hit.document_id,
+    }));
   };
-  const texts = [];
-  for (let start = 0; start < banks.length && texts.length < 200; start += 4) {
+  const hits = [];
+  for (let start = 0; start < banks.length && hits.length < 200; start += 4) {
     const batch = await Promise.allSettled(banks.slice(start, start + 4).map(search));
-    if (!texts.length && batch.every(result => result.status === 'rejected')) throw new Error('recall');
-    for (const result of batch) if (result.status === 'fulfilled') texts.push(...result.value);
+    if (!hits.length && batch.every(result => result.status === 'rejected')) throw new Error('recall');
+    for (const result of batch) if (result.status === 'fulfilled') hits.push(...result.value);
     if (options.signal.aborted) break;
   }
-  return texts;
+  return hits;
+}
+
+async function curate({ bank, name, arguments: body }) {
+  const url = server.getBaseUrl() + `/v1/default/banks/${encodeURIComponent('jianmu::' + bank)}/memories/${encodeURIComponent(name)}`;
+  const response = await fetch(url, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(25000),
+  });
+  if (!response.ok) throw new Error('curate');
+  return true;
 }
 
 async function dispatch(method, input) {
   if (method === 'start') return start(input);
   if (method === 'health') return server.checkHealth();
   if (method === 'recall') return recall(input);
+  if (method === 'curate') return curate(input);
   const core = workspace(input);
   switch (method) {
     case 'prompt':

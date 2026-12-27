@@ -1258,6 +1258,8 @@ jianmu.plugin("library", (ctx) => {
     }
     body.append(card);
 
+    if (hs?.on) body.append(memoryTools());
+
     const all = mem.memories;
     if (dist?.on) {
       const d = dist;
@@ -1315,12 +1317,16 @@ jianmu.plugin("library", (ctx) => {
     const list = el("div", "list lib-list lib-mems" + (memPicking ? " picking" : ""));
     if (memOpen === "new") list.append(memDetail(null));
     for (const m of shown) list.append(...memRow(m));
-    const recalled = hs?.on && !memPicking ? ranked?.hindsight || [] : [];
-    for (const text of recalled) {
+    const recalled = hs?.on && !memPicking ? ranked?.hits || ranked?.hindsight?.map(text => ({ text })) || [] : [];
+    for (const hit of recalled) {
       const row = el("div", "row lib-row lib-mem open lib-memrecall");
       const who = el("div", "who");
-      who.append(el("div", "name", text));
+      who.append(el("div", "name", hit.text));
+      if (hit.documentId) who.append(el("div", "sub", hit.documentId));
       row.append(who, tag("Hindsight"));
+      if (hit.id && hit.bank && localMemoryWindow()) {
+        row.append(button(t("Details"), "action", () => recallDetail(hit)));
+      }
       list.append(row);
     }
     if (!shown.length && !recalled.length && memOpen !== "new") {
@@ -1331,6 +1337,165 @@ jianmu.plugin("library", (ctx) => {
     }
     body.append(list);
     if (memPicking) body.append(memPickBar());
+  }
+
+  function localMemoryWindow() {
+    return !web || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  }
+  function memoryTools() {
+    const tools = el("div", "lib-acts lib-memory-tools");
+    if (!localMemoryWindow()) {
+      tools.append(el("div", "lib-intro", t("Memory management is available on this computer only.")));
+      return tools;
+    }
+    for (const [dest, name] of [
+      ["banks", t("Memory banks")], ["home", t("Memory graph")], ["pages", t("Knowledge pages")],
+      ["recall", t("Recall analyzer")], ["reflect", t("Reflect on memories")], ["knowledge", t("Document banks")],
+    ]) {
+      const go = button(name, "action", () => memoryConsole(dest));
+      go.dataset.memoryView = dest;
+      tools.append(go);
+    }
+    const menu = menuButton(t("Memory tools"), "lib-memory-more", () => openProtoMenu(menu, [
+      ["data&subTab=world", t("World facts")], ["data&subTab=experience", t("Memory experiences")],
+      ["data&subTab=observations", t("Memory observations")], ["pages&pagesTab=models", t("Mental models")],
+      ["pages&pagesTab=tree", t("Observation tree")], ["documents", t("Source documents")],
+      ["documents&documentsTab=sessions", t("Sessions")], ["entities", t("Memory entities")],
+      ["profile", t("Overview")], ["profile&bankConfigTab=operations", t("Bank operations")],
+      ["profile&bankConfigTab=memory-defense", t("Memory defense")], ["profile&bankConfigTab=configuration", t("Bank configuration")],
+      ["profile&bankConfigTab=webhooks", t("Bank webhooks")], ["profile&bankConfigTab=audit-logs", t("Bank audit logs")],
+      ["profile&bankConfigTab=llm-requests", t("Bank LLM requests")],
+    ].map(([v, name]) => ({ v, name, literalName: true, note: "" })), "", dest => memoryConsole(dest), "Memory tools"));
+    tools.append(menu);
+    return tools;
+  }
+  function memoryConsole(dest, bank) {
+    const panel = el("div", "lib-memory-console");
+    const head = el("div", "ehead");
+    const close = button(t("Close"), "action", () => closeLibModal(true));
+    const outside = button(t("Open in browser"), "action", () => browse(frame.src));
+    outside.hidden = true;
+    const area = el("div", "lib-console-area");
+    const frame = el("iframe", "lib-console-frame");
+    frame.title = t("Pangu Memory");
+    frame.referrerPolicy = "no-referrer";
+    frame.allowFullscreen = true;
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups");
+    head.append(el("b", "", t("Pangu Memory")), el("span", "grow"), outside, close);
+    panel.append(head, area);
+    let timer;
+    const session = { dirty: () => false, dispose: () => { clearTimeout(timer); rankSoon(); } };
+    modal = session;
+    openLib(panel);
+    function display(info) {
+      const banks = info.banks || [];
+      const selected = banks.find(item => bank ? item.id === bank : !memScope || item.scope === memScope);
+      const root = new URL(info.url);
+      if (root.protocol !== "http:" || root.hostname !== "localhost" || !root.port) throw new Error();
+      const show = id => {
+        const path = dest === "knowledge" ? "/knowledge-banks" : dest === "banks" || !id ? "/dashboard"
+          : "/banks/" + encodeURIComponent("jianmu::" + id) + "?view=" + dest;
+        frame.src = root.origin + path;
+        outside.hidden = false;
+        area.replaceChildren(frame);
+      };
+      if (dest !== "knowledge" && dest !== "banks" && banks.length) {
+        const label = item => item.name || (item.scope ? scopeName(item.scope) : item.id.slice(0, 16));
+        const pick = menuButton(selected ? label(selected) : t("Memory banks"), "lib-console-bank", () => {
+          openProtoMenu(pick, banks.map(item => ({ v: item.id, name: label(item), literalName: true, note: String(item.count) })), pick.dataset.bank, id => {
+            pick.dataset.bank = id;
+            pick.firstElementChild.textContent = label(banks.find(item => item.id === id));
+            show(id);
+          }, "Memory banks");
+        });
+        pick.dataset.bank = selected?.id || "";
+        head.insertBefore(pick, head.children[1]);
+      }
+      show(bank || selected?.id);
+    }
+    async function loadConsole(start) {
+      area.replaceChildren(el("div", "lib-intro", t("Starting the memory console…")));
+      let problem = t("The memory console could not start.");
+      try {
+        const info = await api("memory/console", { start });
+        if (modal !== session) return;
+        if (info.state === "starting") {
+          timer = setTimeout(() => loadConsole(false), 800);
+          return;
+        }
+        if (info.state === "ready") return display(info);
+        if (info.state === "install") problem = t("Could not install the memory console. Check your connection and try again.");
+        if (info.state === "unavailable" || info.state === "off") problem = t("Start conversation memory on this computer first.");
+      } catch {}
+      if (modal !== session) return;
+      area.replaceChildren(el("div", "lib-intro", problem), button(t("Try again"), "action", () => loadConsole(true)));
+    }
+    loadConsole(true);
+  }
+  function recallDetail(hit) {
+    const editable = hit.type === "world" || hit.type === "experience";
+    const editor = el("div", "editor lib-recall-detail");
+    const head = el("div", "ehead");
+    head.append(el("b", "", editable ? t("Correct a memory") : t("Memory observations")), tag("Hindsight"));
+    const text = el("textarea", "mono");
+    text.value = hit.text;
+    text.readOnly = !editable;
+    text.rows = 6;
+    text.setAttribute("aria-label", t("Memory"));
+    const source = el("div", "lib-intro", [hit.bank, hit.documentId].filter(Boolean).join(" · "));
+    const error = el("div", "editor-error");
+    const bar = el("div", "bar");
+    editor.append(head, source, text, error, bar);
+    let invalid = false, confirm = false;
+    const dirty = () => text.value !== hit.text;
+    const session = { dirty };
+    const save = button(t("Save"), "primary", () => update({ text: text.value }));
+    const change = button(t("Invalidate memory"), "action danger", () => {
+      if (!invalid && !confirm) {
+        confirm = true;
+        change.textContent = t("Confirm invalidation");
+        return;
+      }
+      update({ state: invalid ? "valid" : "invalidated" });
+    });
+    const open = button(t("Open in memory bank"), "action", async () => {
+      if (dirty() && !(await confirmDiscard())) return;
+      memoryConsole("data&subTab=" + (editable ? hit.type : "observations"), hit.bank);
+    });
+    const close = button(t("Close"), "action", () => closeLibModal());
+    bar.append(open, el("span", "grow"), close);
+    if (editable) { bar.prepend(change); bar.append(save); }
+    function sync() {
+      save.disabled = invalid || !dirty() || !text.value.trim();
+      change.disabled = dirty();
+      change.textContent = invalid ? t("Undo") : t("Invalidate memory");
+      text.readOnly = !editable || invalid;
+      confirm = false;
+    }
+    async function update(fields) {
+      for (const control of bar.querySelectorAll("button")) control.disabled = true;
+      text.readOnly = true;
+      error.textContent = "";
+      try {
+        await api("memory/curate", { bank: hit.bank, id: hit.id, ...fields });
+        memRank = null;
+        rankSoon();
+        render();
+        if (modal !== session) return;
+        if (fields.text) { closeLibModal(true); return; }
+        invalid = fields.state === "invalidated";
+        status(invalid ? t("Memory invalidated") : t("Saved"), "ok");
+      } catch {
+        error.textContent = t("The memory could not be updated.");
+      } finally {
+        open.disabled = close.disabled = false;
+        sync();
+      }
+    }
+    text.oninput = sync;
+    sync();
+    modal = session;
+    openLib(editor);
   }
 
   // what memory suggests (memory.Suggest): a memory learned in several
@@ -1686,7 +1851,7 @@ jianmu.plugin("library", (ctx) => {
       let r;
       try { r = await api("memory/rank", { q, status, scope: scope || undefined }); } catch { return; }
       if (pending !== rankT || tab !== "memory") return;
-      memRank = { q, status, scope, ids: r.ids, hindsight: r.hindsight };
+      memRank = { q, status, scope, ids: r.ids, hindsight: r.hindsight, hits: r.hits };
       render();
     }, 250);
   }
@@ -9405,6 +9570,7 @@ jianmu.plugin("library", (ctx) => {
   function openLib(content) { openModal(content); $("#modal").classList.add("lib"); }
   async function closeLibModal(saved = false) {
     if (saved !== true && (modal?.dirty?.() ?? modalFormDirty()) && !(await confirmDiscard())) return false;
+    modal?.dispose?.();
     modal = null;
     closeModal().then(() => { if (!modal) $("#modal").classList.remove("lib"); });
     return true;

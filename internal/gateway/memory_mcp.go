@@ -342,7 +342,7 @@ func memorySearch(r *http.Request, c memoryCaller, a memoryArgs) (string, error)
 	if err != nil {
 		return "", fmt.Errorf("memory can't be read now: %v", err)
 	}
-	var extra []string
+	var extra []memory.RecallHit
 	if q.Limit > len(hits) {
 		q.Limit -= len(hits)
 		extra = PanguSearch(r.Context(), q, hits)
@@ -358,8 +358,8 @@ func memorySearch(r *http.Request, c memoryCaller, a memoryArgs) (string, error)
 		b.WriteString(memoryLine(h.Memory, c))
 		b.WriteString("\n")
 	}
-	for _, text := range extra {
-		b.WriteString("[Hindsight] " + text + "\n")
+	for _, hit := range extra {
+		b.WriteString("[Hindsight] " + hit.Text + "\n")
 	}
 	return strings.TrimSpace(b.String()), nil
 }

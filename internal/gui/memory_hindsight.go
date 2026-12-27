@@ -8,6 +8,8 @@ import (
 )
 
 func memoryHindsightRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/memory/console", memoryConsole)
+	mux.HandleFunc("POST /api/memory/curate", memoryCurate)
 	view := func(rw http.ResponseWriter, _ *http.Request) {
 		state, err := hindsight.Read()
 		if err != nil {

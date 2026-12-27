@@ -48,8 +48,9 @@ func memorySemanticRoutes(mux *http.ServeMux) {
 			return
 		}
 		out := struct {
-			IDs       []string `json:"ids"`
-			Hindsight []string `json:"hindsight,omitempty"`
+			IDs       []string           `json:"ids"`
+			Hindsight []string           `json:"hindsight,omitempty"`
+			Hits      []memory.RecallHit `json:"hits,omitempty"`
 		}{}
 		if strings.TrimSpace(in.Q) == "" || (!memembed.On() && !hindsight.Enabled()) {
 			writeJSON(rw, out)
@@ -74,7 +75,12 @@ func memorySemanticRoutes(mux *http.ServeMux) {
 			for _, h := range hits {
 				out.IDs = append(out.IDs, h.ID)
 			}
-			out.Hindsight = gateway.PanguSearch(r.Context(), query, hits)
+			found := gateway.PanguSearch(r.Context(), query, hits)
+			out.Hindsight = nil
+			for _, hit := range found {
+				out.Hindsight = append(out.Hindsight, hit.Text)
+			}
+			out.Hits = found
 		}
 		writeJSON(rw, out)
 	})

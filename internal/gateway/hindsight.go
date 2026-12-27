@@ -34,7 +34,7 @@ func hindsightID(value string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-func projectBank(key string) string { return "project-" + hindsightID(key) }
+func ProjectBank(key string) string { return "project-" + hindsightID(key) }
 
 func personalMemory(r *http.Request) bool {
 	origin := gatewayOrigin(r)
@@ -50,7 +50,7 @@ func hindsightScope(r *http.Request, dir string) hindsight.Input {
 	scopes, _ := caller.scopes("all")
 	input := hindsight.Input{Bank: "personal", LocalScopes: scopes}
 	if project != nil {
-		input.Bank = projectBank(project.Key)
+		input.Bank = ProjectBank(project.Key)
 		if MemoryProject != nil {
 			input.Project, _ = MemoryProject(project.Roots[0])
 		}
@@ -91,7 +91,7 @@ func hindsightRetain(call hindsightRequest, input hindsight.Input) {
 	go call(context.Background(), "retain", input)
 }
 
-func PanguSearch(ctx context.Context, query memory.Query, local []memory.Hit) []string {
+func PanguSearch(ctx context.Context, query memory.Query, local []memory.Hit) []memory.RecallHit {
 	call := hindsightAccess()
 	if call == nil || strings.TrimSpace(query.Text) == "" || len(query.Kinds)+len(query.Tags) != 0 || (query.Status != "" && query.Status != memory.Active) {
 		return nil
@@ -104,7 +104,7 @@ func PanguSearch(ctx context.Context, query memory.Query, local []memory.Hit) []
 			if scope == memory.Global {
 				input.Banks = append(input.Banks, "personal")
 			} else if key, ok := strings.CutPrefix(scope, "project:"); ok && key != "" {
-				input.Banks = append(input.Banks, projectBank(key))
+				input.Banks = append(input.Banks, ProjectBank(key))
 			}
 		}
 		if len(input.Banks) == 0 {
@@ -112,11 +112,11 @@ func PanguSearch(ctx context.Context, query memory.Query, local []memory.Hit) []
 		}
 	}
 	result, err := call(ctx, "recall", input)
-	var texts []string
-	if err != nil || json.Unmarshal(result, &texts) != nil {
+	var hits []memory.RecallHit
+	if err != nil || json.Unmarshal(result, &hits) != nil {
 		return nil
 	}
-	extra := memory.AdditionalTexts(local, texts)
+	extra := memory.AdditionalTexts(local, hits)
 	return extra[:min(len(extra), query.Limit)]
 }
 

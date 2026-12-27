@@ -25,6 +25,10 @@ import (
 //go:embed bridge.mjs package.json package-lock.json
 var files embed.FS
 
+var apiPort = "9078"
+
+func APIURL() string { return "http://127.0.0.1:" + apiPort }
+
 type Turn struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
@@ -44,8 +48,9 @@ type Input struct {
 }
 
 type Client struct {
-	rpc *rpc.Client
-	cfg Config
+	rpc     *rpc.Client
+	cfg     Config
+	console controlPlane
 }
 
 var running atomic.Pointer[Client]
@@ -206,6 +211,9 @@ func environment(home, uvx string) []string {
 			env = append(env, field)
 		}
 	}
+	if os.Getenv("HINDSIGHT_API_KB_EMBEDDINGS_PROVIDER") == "text" {
+		env = append(env, "HINDSIGHT_API_KB_EMBEDDINGS_PROVIDER=text")
+	}
 	if runtime.GOOS == "windows" {
 		if exe, err := os.Executable(); err == nil {
 			env = append(env, "ComSpec="+exe, "JIANMU_HINDSIGHT_EMBED=1")
@@ -258,10 +266,16 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, model string) 
 	start, cancel := context.WithTimeout(ctx, 8*time.Minute)
 	defer cancel()
 	var ready bool
-	params := map[string]string{"model": model, "url": "http://" + listener.Addr().String() + "/v1"}
+	params := map[string]string{"model": model, "url": "http://" + listener.Addr().String() + "/v1", "port": apiPort}
 	if client.call(start, "start", params, &ready) != nil || !ready {
 		return "daemon"
 	}
+	consoleCtx, stopConsole := context.WithCancel(ctx)
+	client.console.ctx = consoleCtx
+	defer func() {
+		stopConsole()
+		client.console.wait()
+	}()
 	running.Store(client)
 	defer running.Store(nil)
 	report(cfg, "ready", "")

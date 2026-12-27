@@ -46,16 +46,25 @@ func PanguContext(query string, scopes []string, existing string) string {
 	return strings.Join(lines, "\n")
 }
 
-func AdditionalTexts(local []Hit, recalled []string) []string {
+type RecallHit struct {
+	Bank       string `json:"bank"`
+	ID         string `json:"id"`
+	Text       string `json:"text"`
+	Type       string `json:"type"`
+	DocumentID string `json:"documentId"`
+}
+
+func AdditionalTexts(local []Hit, recalled []RecallHit) []RecallHit {
 	seen := make(map[string]bool)
 	for _, hit := range local {
 		seen[norm(hit.Text)] = true
 	}
-	var out []string
-	for _, text := range recalled {
-		key := norm(text)
+	var out []RecallHit
+	for _, hit := range recalled {
+		key := norm(hit.Text)
 		if key != "" && !seen[key] {
-			out = append(out, oneLine(text))
+			hit.Text = oneLine(hit.Text)
+			out = append(out, hit)
 			seen[key] = true
 		}
 	}

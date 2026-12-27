@@ -133,7 +133,7 @@ func TestPanguMemorySearch(t *testing.T) {
 		if method != "recall" || in.Query != "build" {
 			t.Fatalf("unexpected request: %s %+v", method, in)
 		}
-		return json.RawMessage(`["Build with atlas.","Build using comet","build using comet!","Other build"]`), nil
+		return json.RawMessage(`[{"bank":"personal","id":"fact-1","text":"Build with atlas.","type":"world","documentId":"doc-1"},{"bank":"personal","id":"fact-2","text":"Build using comet","type":"world","documentId":"doc-2"},{"bank":"personal","id":"fact-3","text":"build using comet!","type":"experience","documentId":"doc-3"},{"bank":"personal","id":"fact-4","text":"Other build","type":"observation","documentId":"doc-4"}]`), nil
 	})
 	handler := New().Handler()
 	result, failed := memPost(t, handler, memorySearchTool, `{"query":"build","limit":2}`)
@@ -165,7 +165,7 @@ func TestPanguSearchScopes(t *testing.T) {
 	var last hindsight.Input
 	useHindsight(t, func(ctx context.Context, method string, in hindsight.Input) (json.RawMessage, error) {
 		last = in
-		return json.RawMessage(`["Project records", "project  records!", "Other records"]`), nil
+		return json.RawMessage(`[{"bank":"personal","id":"fact-1","text":"Project records","type":"world","documentId":"doc-1"},{"bank":"personal","id":"fact-2","text":"project  records!","type":"world","documentId":"doc-2"},{"bank":"personal","id":"fact-3","text":"Other records","type":"experience","documentId":"doc-3"}]`), nil
 	})
 	handler := New().Handler()
 	for scope, want := range map[string][]string{"global": {"personal"}, "project": {project}, "all": {"personal", project}} {
@@ -177,6 +177,14 @@ func TestPanguSearchScopes(t *testing.T) {
 	query := memory.Query{Text: "records", Status: memory.Active, Limit: 200}
 	if got := PanguSearch(t.Context(), query, nil); len(got) != 2 || last.Bank != "all" {
 		t.Fatalf("Library search: %v %+v", got, last)
+	}
+	got := PanguSearch(t.Context(), query, nil)
+	want := []memory.RecallHit{
+		{Bank: "personal", ID: "fact-1", Text: "Project records", Type: "world", DocumentID: "doc-1"},
+		{Bank: "personal", ID: "fact-3", Text: "Other records", Type: "experience", DocumentID: "doc-3"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("recall metadata: %+v", got)
 	}
 	for _, status := range []string{memory.Candidate, memory.Archived, memory.Superseded} {
 		query.Status = status
