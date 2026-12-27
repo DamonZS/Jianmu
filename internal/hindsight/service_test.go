@@ -47,7 +47,7 @@ const refresh = "5 Hindsight pages cover this project: search them (hindsight_se
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"🧠 **jianmu (<page>)**", "🧠 **jianmu**", "5 jianmu pages", "hindsight_search_pages", "credit any hit you use as 🧠 jianmu (<page>)", "from hindsight memory|"} {
+	for _, want := range []string{"🧠 **盘古记忆 (<page>)**", "🧠 **盘古记忆**", "5 盘古记忆 pages", "hindsight_search_pages", "credit any hit you use as 🧠 盘古记忆 (<page>)", "from hindsight memory|"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("agent guide missing %q: %s", want, data)
 		}

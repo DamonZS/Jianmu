@@ -137,7 +137,7 @@ func TestPanguMemorySearch(t *testing.T) {
 	})
 	handler := New().Handler()
 	result, failed := memPost(t, handler, memorySearchTool, `{"query":"build","limit":2}`)
-	if failed || !strings.Contains(result, kept.ID) || strings.Count(result, kept.Text) != 1 || !strings.Contains(result, "[jianmu] Build using comet") || strings.Contains(result, "Other build") {
+	if failed || !strings.Contains(result, kept.ID) || strings.Count(result, kept.Text) != 1 || !strings.Contains(result, "[盘古记忆] Build using comet") || strings.Contains(result, "Other build") {
 		t.Fatalf("joint search: %s", result)
 	}
 	for _, args := range []string{`{}`, `{"query":"build","kind":"fact"}`, `{"query":"build","tags":["local"]}`} {
@@ -170,7 +170,7 @@ func TestPanguSearchScopes(t *testing.T) {
 	handler := New().Handler()
 	for scope, want := range map[string][]string{"global": {"personal"}, "project": {project}, "all": {"personal", project}} {
 		got, failed := memPost(t, handler, memorySearchTool, `{"scope":"`+scope+`","query":"records"}`, MemoryCwdHeader, dir)
-		if failed || got != "[jianmu] Project records\n[jianmu] Hindsight page records" || last.Bank != "" || !slices.Equal(last.Banks, want) {
+		if failed || got != "[盘古记忆] Project records\n[盘古记忆] Hindsight page records" || last.Bank != "" || !slices.Equal(last.Banks, want) {
 			t.Fatalf("scope %s: %q %+v", scope, got, last)
 		}
 	}

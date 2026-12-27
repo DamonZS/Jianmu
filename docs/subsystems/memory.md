@@ -139,7 +139,7 @@ does not erase facts Hindsight independently learned from conversations.
 While the service starts or is unavailable, local recall still works.
 
 Search in **In use** or ask an agent to `memory_search`. The local rows keep
-their IDs and actions. Additional Hindsight matches are labeled and excluded
+their IDs and actions. Additional MCP matches are labeled `[盘古记忆]` and excluded
 from Jianmu's bulk actions. Local users can correct, invalidate or restore a
 source fact from Details. Observations are derived and remain read-only.
 `POST /api/memory/curate` accepts a personal or project bank, fact UUID and
@@ -193,7 +193,7 @@ cadence, reflect/pages/recall fallback and knowledge pages belong to that
 runtime. Its tool specifications and handlers are available alongside the
 three original tools through the local Jianmu Memory MCP server. At startup
 Jianmu derives a cached adapter from the pinned package. Its prompt and MCP
-templates credit `🧠 jianmu (<page>)` without rewriting page titles, stored
+templates credit `🧠 盘古记忆 (<page>)` without rewriting page titles, stored
 content or protocol names. Reconnect clients that cached the old tool list
 and start a fresh conversation to pick up the new instructions.
 

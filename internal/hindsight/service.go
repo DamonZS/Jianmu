@@ -185,15 +185,15 @@ func stage(ctx context.Context, dir string) error {
 }
 
 var agentLabels = strings.NewReplacer(
-	"**From Hindsight memory", "**jianmu",
-	"credit any hit you use.", "credit any hit you use as 🧠 jianmu (<page>).",
-	"Hindsight page", "jianmu page",
-	"a Hindsight memory", "a jianmu memory",
-	"Hindsight tools", "jianmu tools",
-	"Hindsight runtime diagnostics", "jianmu runtime diagnostics",
-	"Hindsight is still learning", "jianmu is still learning",
-	"retrieved by Hindsight", "retrieved by jianmu",
-	`/from hindsight memory/i`, `/from hindsight memory|🧠\s*\**jianmu\b/i`,
+	"**From Hindsight memory", "**盘古记忆",
+	"credit any hit you use.", "credit any hit you use as 🧠 盘古记忆 (<page>).",
+	"Hindsight page", "盘古记忆 page",
+	"a Hindsight memory", "a 盘古记忆 entry",
+	"Hindsight tools", "盘古记忆 tools",
+	"Hindsight runtime diagnostics", "盘古记忆 runtime diagnostics",
+	"Hindsight is still learning", "盘古记忆 is still learning",
+	"retrieved by Hindsight", "retrieved by 盘古记忆",
+	`/from hindsight memory/i`, `/from hindsight memory|🧠\s*\**(?:jianmu\b|盘古记忆)/i`,
 )
 
 func installRuntime(ctx context.Context, dir string, lock []byte) error {

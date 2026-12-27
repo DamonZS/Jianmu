@@ -359,7 +359,7 @@ func memorySearch(r *http.Request, c memoryCaller, a memoryArgs) (string, error)
 		b.WriteString("\n")
 	}
 	for _, hit := range extra {
-		b.WriteString("[jianmu] " + hit.Text + "\n")
+		b.WriteString("[盘古记忆] " + hit.Text + "\n")
 	}
 	return strings.TrimSpace(b.String()), nil
 }
