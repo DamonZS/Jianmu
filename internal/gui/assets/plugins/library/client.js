@@ -1231,31 +1231,25 @@ jianmu.plugin("library", (ctx) => {
     return out;
   }
   function renderMemory(body) {
-    body.append(intro(t("What your agents know about you and your projects, shared by all of them. They search it and save to it with Jianmu Memory, and the agents switched on under Instructions read a summary of it.")));
+    body.append(intro(t("When conversation memory is on, Jianmu adds relevant memories to supported gateway chats. Agents can also search and save memories over MCP.")));
     if (!mem) {
       loadMemory();
       body.append(skeleton("memory").lastChild);
       return;
     }
     const card = el("div", "list lib-list lib-memcard");
+    if (hs) card.append(hindsightRow());
+    card.append(memoryAgentRow());
     const row = el("div", "row lib-row lib-memdigest");
     const who = el("div", "who");
     who.append(el("div", "name", t("In the agents' instructions")));
-    who.append(el("div", "sub", mem.agents.length ? mem.agents.map(nameOf).join(", ") : t("No agent is switched on under Instructions")));
+    who.append(el("div", "sub", !mem.digest ? t("Off") : mem.agents.length ? mem.agents.map(nameOf).join(", ") : t("No agent is switched on under Instructions")));
     const sw = toggle(mem.digest, t("In the agents' instructions"), (on) => memChange("memory/digest", { on }, on ? t("The agents read the memories' summary") : t("The memories' summary is taken out of the agents' instructions")));
-    row.append(glyph(GLYPH.doc), who, sw);
+    row.append(glyph(GLYPH.doc), who, button(t("Instructions"), "action", () => openTab("instructions")), sw);
     card.append(row);
-    if (hs) card.append(hindsightRow());
     if (dist) card.append(distillRow(), dreamRow());
     if (sem) card.append(semRow());
     if (cm?.error || cm?.new > 0) card.append(claudeMemRow());
-    if (!lib.servers.some((s) => s.name === "jianmu-memory")) {
-      const r = el("div", "row lib-row lib-memtools");
-      const w = el("div", "who");
-      w.append(el("div", "name", "Jianmu Memory"), el("div", "sub", t("Add it for agents to search and save memories")));
-      r.append(glyph(GLYPH.search), w, button(t("Add"), "action", () => change("market/server", { id: "jianmu-memory", values: {} }, t("{name} is in the library now", { name: "Jianmu Memory" }))));
-      card.append(r);
-    }
     body.append(card);
 
     if (hs?.on) body.append(memoryTools());
@@ -1323,7 +1317,7 @@ jianmu.plugin("library", (ctx) => {
       const who = el("div", "who");
       who.append(el("div", "name", hit.text));
       if (hit.documentId) who.append(el("div", "sub", hit.documentId));
-      row.append(who, tag("Hindsight"));
+      row.append(who, tag(t("Conversation memory")));
       if (hit.id && hit.bank && localMemoryWindow()) {
         row.append(button(t("Details"), "action", () => recallDetail(hit)));
       }
@@ -1342,6 +1336,50 @@ jianmu.plugin("library", (ctx) => {
   function localMemoryWindow() {
     return !web || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   }
+  function memoryAgentRow() {
+    const server = lib.servers.find((s) => s.name === "jianmu-memory");
+    const agents = withGone(mcpAgents(), server?.agents);
+    const row = el("div", "row lib-row lib-memtools");
+    const who = el("div", "who");
+    const names = agents.filter((agent) => server?.agents?.includes(agent.id)).map((agent) => agent.name).join(", ");
+    const line = server?.hidden ? t("Off") : !agents.length ? t("No agents support MCP here") : names || t("No agents selected");
+    who.append(el("div", "name", "Jianmu Memory · MCP"), el("div", "sub", line));
+    const mark = el("span", "lib-glyph");
+    mark.append(agentIcon("jianmu"));
+    row.append(mark, who);
+    if (server?.hidden) row.append(...serverSwitch(server));
+    else if (agents.length) row.append(button(t("Apply to agents"), "action", () => memoryAgentPicker(server, agents)));
+    return row;
+  }
+
+  function memoryAgentPicker(server, agents) {
+    const editor = el("div", "editor lib-editor lib-memory-agents");
+    const head = el("div", "ehead");
+    head.append(agentIcon("jianmu"), el("b", "", t("Apply to agents")));
+    const choices = el("div");
+    const bar = el("div", "bar");
+    const original = server?.agents || [];
+    let selected = original;
+    const dirty = () => selected.length !== original.length || selected.some((id) => !original.includes(id));
+    const apply = button(t("Apply"), "primary", async () => {
+      const ok = server
+        ? await change("servers/agents", { name: server.name, agents: selected }, t("Saved"))
+        : await change("market/server", { id: "jianmu-memory", values: {}, agents: selected }, t("Saved"));
+      if (ok) closeLibModal(true);
+    });
+    function drawAgents() {
+      choices.replaceChildren(agentChips(agents, selected, (next) => { selected = next; drawAgents(); }, {
+        names: true, all: true, problems: server?.problems, blocked: server && sseBlocked(server),
+      }));
+      apply.disabled = !dirty();
+    }
+    drawAgents();
+    bar.append(el("span", "grow"), button(t("Cancel"), "", closeLibModal), apply);
+    editor.append(head, intro(t("Select agents to search and save memories over MCP. Start a new session after applying.")), choices, bar);
+    modal = { save: () => apply.click(), dirty };
+    openLib(editor);
+  }
+
   function memoryTools() {
     const tools = el("div", "lib-acts lib-memory-tools");
     if (!localMemoryWindow()) {
@@ -1436,7 +1474,7 @@ jianmu.plugin("library", (ctx) => {
     const editable = hit.type === "world" || hit.type === "experience";
     const editor = el("div", "editor lib-recall-detail");
     const head = el("div", "ehead");
-    head.append(el("b", "", editable ? t("Correct a memory") : t("Memory observations")), tag("Hindsight"));
+    head.append(el("b", "", editable ? t("Correct a memory") : t("Memory observations")), tag(t("Conversation memory")));
     const text = el("textarea", "mono");
     text.value = hit.text;
     text.readOnly = !editable;
@@ -1652,13 +1690,15 @@ jianmu.plugin("library", (ctx) => {
     const r = el("div", "row lib-row lib-memhindsight");
     const w = el("div", "who");
     w.append(el("div", "name", t("Conversation memory")));
-    const offLine = t("Combine Jianmu memories with Hindsight. The selected model reads conversations to extract memories.");
+    const offLine = t("The selected model reads conversations to extract memories.");
     let line = offLine;
     let err = false;
     if (h.on) {
-      if (h.state === "starting") line = t("Hindsight is starting the local service…");
-      else if (h.state === "ready") line = t("Hindsight is running on this computer");
-      else if (h.state === "degraded") {
+      if (h.state === "starting") line = t("Jianmu is starting conversation memory…");
+      else if (h.state === "ready") {
+        const connected = state.agents.filter((agent) => (agent.wired || agent.added) && !agent.drift && !isHidden(agent));
+        line = connected.length ? t("Connected to Jianmu: {agents}", { agents: connected.map((agent) => agent.name).join(", ") }) : t("Conversation memory is ready");
+      } else if (h.state === "degraded") {
         const why = {
           node: "Node.js isn't installed",
           uvx: "uvx isn't installed",
@@ -1669,7 +1709,7 @@ jianmu.plugin("library", (ctx) => {
           write: "Writing a memory failed",
           gateway: "The gateway isn't available",
         }[h.problem] || "Unknown problem";
-        line = t("Hindsight unavailable: {problem}. Conversations continue with Jianmu memories.", { problem: t(why) });
+        line = t("Conversation memory unavailable: {problem}. Chats continue with local memories.", { problem: t(why) });
         err = true;
       }
     }
@@ -1683,6 +1723,7 @@ jianmu.plugin("library", (ctx) => {
       ...models.map((m) => ({ v: m.id, name: m.name || m.id, note: m.providerName || "", literalName: true }))],
     h.model || "", (v) => v !== (h.model || "") && hsChange(h.on, v), "Model", "", "left", false, models.length > 8 ? "Search models" : ""));
     if (!h.model) pick.title = h.auto ? t("Fastest available model: {model}", { model: modelName(h.auto) }) : t("No models");
+    acts.append(button(t("Agents"), "action", () => show("agents")));
     acts.append(pick);
     acts.append(toggle(h.on, t("Conversation memory"), (on) => hsChange(on, h.model || "")));
     r.append(glyph(GLYPH.search), w, acts);

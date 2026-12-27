@@ -22,7 +22,7 @@ import (
 	"github.com/DamonZS/Jianmu/internal/proc"
 )
 
-//go:embed bridge.mjs package.json package-lock.json
+//go:embed bridge.mjs package.json package-lock.json brand/*.png
 var files embed.FS
 
 var apiPort = "9078"

@@ -22,12 +22,18 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"math"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
+
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
 )
 
 var (
@@ -67,6 +73,8 @@ func main() {
 	case len(os.Args) == 4 && os.Args[1] == "web":
 		n, _ := strconv.Atoi(os.Args[2])
 		img = web(n)
+	case len(os.Args) == 3 && os.Args[1] == "logo":
+		img = logo()
 	case len(os.Args) == 3 && os.Args[1] == "win-ico":
 		if err := winICO(os.Args[2], trayICOSizes); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -74,7 +82,7 @@ func main() {
 		}
 		return
 	default:
-		fmt.Fprintln(os.Stderr, "usage: gen.go tray <out.png> | gen.go app|app-dark|win <size> <out.png> | gen.go win-ico <out.ico>")
+		fmt.Fprintln(os.Stderr, "usage: gen.go tray <out.png> | gen.go app|app-dark|win <size> <out.png> | gen.go logo <out.png> | gen.go win-ico <out.ico>")
 		os.Exit(2)
 	}
 	f, err := os.Create(os.Args[len(os.Args)-1])
@@ -270,6 +278,34 @@ func win(n int) image.Image {
 // tiles, as it was, to clear the corners the system rounds off.
 func web(n int) image.Image {
 	return tile(n, 0, 0, false, 0.83)
+}
+
+func logo() image.Image {
+	const width, height, markWidth = 529, 139, 185
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	draw.Draw(img, image.Rect((markWidth-height)/2, 0, (markWidth+height)/2, height), glyph(height), image.Point{}, draw.Over)
+	typeface, err := opentype.Parse(gobold.TTF)
+	if err != nil {
+		panic(err)
+	}
+	face, err := opentype.NewFace(typeface, &opentype.FaceOptions{Size: 86, DPI: 72})
+	if err != nil {
+		panic(err)
+	}
+	defer face.Close()
+	const word = "Jianmu"
+	bounds, _ := font.BoundString(face, word)
+	label := font.Drawer{
+		Dst:  img,
+		Src:  image.NewUniform(color.NRGBA{0x18, 0x7f, 0x8d, 0xff}),
+		Face: face,
+		Dot: fixed.Point26_6{
+			X: (fixed.I(markWidth+width) - bounds.Min.X - bounds.Max.X) / 2,
+			Y: (fixed.I(height) - bounds.Min.Y - bounds.Max.Y) / 2,
+		},
+	}
+	label.DrawString(word)
+	return img
 }
 
 // tile draws the rounded square inset from each edge of an n-pixel canvas,

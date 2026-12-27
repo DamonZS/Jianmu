@@ -24,6 +24,7 @@ Each agent keeps its model in its own file, in its own format, with its own keys
 - **Use one provider everywhere**: an API key, a local model, or a subscription you are signed in to.
 - **Keep going when a quota runs out**: the next account takes over, and a routing group can move on to another model or provider.
 - **Keep one source of truth**: instructions, MCP servers and skills are written once and put into every agent.
+- **Switch agents without repeating project conventions**: [Pangu Memory](#pangu-memory) lets agents working on the same project share what they learn.
 
 It is for you if you use more than one agent, more than one provider, or more than one account. If one agent on its vendor's own plan is enough, you don't need it.
 
@@ -51,11 +52,30 @@ export ANTHROPIC_BASE_URL=http://127.0.0.1:3425
 | **Agent wiring** | Writes the gateway address into each agent's own config format, detects drift, disconnects cleanly, and supports WSL |
 | **Library** | Instructions, MCP servers and skills maintained in one place and written to every agent |
 | **Plugins** | Built-in plugins can be switched off. Community plugins run in an isolated Bun host and offer their tools to every agent over MCP |
-| **Shared memory** | Short notes shared across agents, read and written over MCP |
+| **[Pangu Memory](#pangu-memory)** | Automatically extracts and recalls relevant memories from conversations. Agents can also search, save and delete memories over MCP |
 | **Sync and backup** | Passphrase-encrypted config bundles stored on WebDAV, S3 or GitHub |
 | **Four forms** | Desktop window and tray, `jianmu web` (browser or phone), `jianmu tui`, and `jianmu serve` (gateway only) |
 
 The gateway at `127.0.0.1:3425` speaks OpenAI Chat, OpenAI Responses, Anthropic Messages and Gemini, and translates between them.
+
+## Pangu Memory
+
+Open **Library → Pangu Memory**. Agents can use memory in three ways, separately or together:
+
+| What you want | How to set it up |
+| :-- | :-- |
+| Recall relevant context automatically | Connect the agent on the **Agents** page and use a model routed through Jianmu. **Conversation memory** is on by default. The gateway adds relevant context to supported chats and extracts new information afterwards. No MCP setup is needed. |
+| Let specific agents search and save memories | Next to **Jianmu Memory · MCP**, click **Apply to agents**, select the agents, click **Apply** and start a new session. This only assigns memory tools. It doesn't switch models. |
+| Read a summary at startup | Choose the agents under **Instructions** and turn on **In the agents' instructions**. Jianmu writes the summary to those agents' instruction files. |
+
+**Try it across agents.** Give Claude Code and Codex the memory tools. Tell Claude Code, “Save this for this project only: write commit messages in Chinese and name the module on the first line.” Open the same project in Codex and ask, “Check project memory. How do we write commit messages here?” You can also save memories globally or for one agent only.
+
+- **Choose an extraction model.** Jianmu uses recent measurements to pick the text model it expects to respond fastest among your available providers. You can also pick a model yourself.
+- **Find and organize memories.** Search by meaning across languages, check sources and correct facts. To retire a memory, click **Invalidate** and confirm. Restore it under **Table → Invalidated**. Optionally enable **Learn from conversations** to suggest memories from past sessions and **Tidy up every night** to merge duplicates and archive outdated notes.
+- **Check the evidence.** Use **Recall analyzer** to see which memories matched and **Reflect on memories** to ask a question and review the supporting evidence. Explore connections in the memory graph, knowledge pages and mental models.
+- **Manage content and activity.** Upload and search text, images, audio and video in **Document banks**. The local console has 21 views. Open **Memory tools** to review sessions, entity relationships, background tasks, audit logs and model requests.
+
+Conversation memory needs Node.js 22+, npm, `uvx`, a provider configured in Jianmu and an internet connection for the initial downloads. Memory banks are stored locally. Extraction, reflection and knowledge page updates may send relevant content to the selected provider and incur charges.
 
 ## Build from source
 

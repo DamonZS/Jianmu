@@ -32,14 +32,22 @@ function hindsight(extra = {}) {
   return { on: true, model: "", state: "ready", auto: "dt/small", ...extra };
 }
 
-function server(lang, mem, dist, hs, sent) {
+function server(lang, mem, dist, hs, sent, lib = library, agents = []) {
   return async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/boot.js") return route.fulfill({ contentType: "text/javascript", body: `window.bootPrefs = {lang:"${lang}",theme:"light",web:true};` });
     if (url.pathname === "/wails/runtime.js") return route.fulfill({ contentType: "text/javascript", body: "export const Window = {};" });
-    if (url.pathname === "/api/state") return route.fulfill({ json: { agents: [], profiles: [], settings: { lang, theme: "light" } } });
+    if (url.pathname === "/api/state") return route.fulfill({ json: { agents, profiles: [], settings: { lang, theme: "light" } } });
     if (url.pathname === "/api/plugins") return route.fulfill({ json: { plugins: [] } });
-    if (url.pathname === "/api/library") return route.fulfill({ json: library });
+    if (url.pathname === "/api/library") return route.fulfill({ json: lib });
+    if (["/api/library/market/server", "/api/library/servers/agents", "/api/library/servers/on"].includes(url.pathname)) {
+      const body = route.request().postDataJSON();
+      sent.push({ path: url.pathname, body });
+      if (body.id) lib.servers.push({ name: body.id, transport: "stdio", agents: [...body.agents] });
+      else if (body.agents) lib.servers[0].agents = body.agents;
+      else lib.servers[0].hidden = !body.on;
+      return route.fulfill({ json: lib });
+    }
     if (url.pathname === "/api/memory/hindsight") {
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON();
@@ -102,42 +110,42 @@ const words = {
     tab: "Pangu Memory",
     name: "Conversation memory",
     auto: "Automatic (fastest)",
-    off: "Combine Jianmu memories with Hindsight. The selected model reads conversations to extract memories.",
-    starting: "Hindsight is starting the local service…",
-    ready: "Hindsight is running on this computer",
-    degraded: "Hindsight unavailable: {problem}. Conversations continue with Jianmu memories.",
+    off: "The selected model reads conversations to extract memories.",
+    starting: "Jianmu is starting conversation memory…",
+    ready: "Conversation memory is ready",
+    degraded: "Conversation memory unavailable: {problem}. Chats continue with local memories.",
   },
   zh: {
     tab: "盘古记忆",
     name: "对话记忆",
     auto: "自动（最快）",
-    off: "同时使用建木记忆和 Hindsight。所选模型会读取对话，提取记忆。",
-    starting: "Hindsight 正在启动本机服务…",
-    ready: "Hindsight 正在这台电脑上运行",
+    off: "所选模型会读取对话，提取记忆。",
+    starting: "建木正在启动对话记忆…",
+    ready: "对话记忆已就绪",
   },
   "zh-TW": {
     tab: "盤古記憶",
     name: "對話記憶",
     auto: "自動（最快）",
-    off: "同時使用建木記憶和 Hindsight。所選模型會讀取對話，擷取記憶。",
-    starting: "Hindsight 正在啟動本機服務…",
-    ready: "Hindsight 正在這台電腦上執行",
+    off: "所選模型會讀取對話，擷取記憶。",
+    starting: "建木正在啟動對話記憶…",
+    ready: "對話記憶已就緒",
   },
   ja: {
     tab: "Pangu Memory",
     name: "会話の記憶",
     auto: "自動（最速）",
-    off: "Jianmu の記憶と Hindsight を併用します。選択したモデルが会話を読み、記憶を抽出します。",
-    starting: "Hindsight はローカルサービスを起動しています…",
-    ready: "Hindsight はこのコンピューター上で実行中です",
+    off: "選択したモデルが会話を読み、記憶を抽出します。",
+    starting: "建木は会話の記憶を起動しています…",
+    ready: "会話の記憶の準備ができました",
   },
   de: {
     tab: "Pangu Memory",
     name: "Gesprächsgedächtnis",
     auto: "Automatisch (schnellste)",
-    off: "Jianmu-Erinnerungen mit Hindsight kombinieren. Das gewählte Modell liest Gespräche, um Erinnerungen zu extrahieren.",
-    starting: "Hindsight startet den lokalen Dienst…",
-    ready: "Hindsight läuft auf diesem Computer",
+    off: "Das gewählte Modell liest Gespräche, um Erinnerungen zu extrahieren.",
+    starting: "Jianmu startet das Gesprächsgedächtnis…",
+    ready: "Das Gesprächsgedächtnis ist bereit",
   },
 };
 
@@ -153,6 +161,55 @@ const problems = {
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
+  test(engine + ": applying Pangu tools changes only the selected agents, not chat or instruction routing", async (t) => {
+    const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+    t.after(() => browser.close());
+    const ctx = await browser.newContext({ viewport: { width: 420, height: 760 } });
+    await ctx.addInitScript(() => localStorage.setItem("jianmu.libTab", "memory"));
+    const page = await ctx.newPage();
+    const sent = [];
+    const lib = structuredClone(library);
+    lib.agents[0].mcp = `${HOME}/.codex/config.toml`;
+    lib.agents.push({ id: "claude", name: "Claude Code", icon: "", mcp: `${HOME}/.claude.json` }, { id: "editor", name: "Editor", icon: "" });
+    const mem = { ...memories(), agents: ["claude"] };
+    const connected = [{ id: "codex", name: "Codex", icon: "", wired: true, fields: [] }];
+    await page.route("**/*", server("zh", mem, distill(), hindsight(), sent, lib, connected));
+    const open = async () => {
+      await page.goto("http://jianmu.test/");
+      await page.locator('button[data-view="library"]').click();
+      await page.locator(".lib-memtools").waitFor();
+    };
+    await open();
+    assert.match(await page.locator(".lib-memhindsight").textContent(), /已接入建木：Codex/);
+    assert.match(await page.locator(".lib-memdigest").textContent(), /Claude Code/);
+    const edit = page.locator(".lib-memtools").getByText("应用到 Agent", { exact: true });
+    await edit.click();
+    const picker = page.locator("#modal .lib-memory-agents");
+    assert.equal(await picker.locator("[data-agent]").count(), 2);
+    assert.ok(await picker.locator(".primary").isDisabled());
+    await picker.locator('[data-agent="codex"]').click();
+    await picker.locator(".primary").click();
+    await picker.waitFor({ state: "hidden" });
+    assert.deepEqual(sent, [{ path: "/api/library/market/server", body: { id: "jianmu-memory", values: {}, agents: ["codex"] } }]);
+    assert.match(await page.locator(".lib-memtools .sub").textContent(), /Codex/);
+    lib.servers[0].agents.push("hidden");
+    await open();
+    await edit.click();
+    assert.equal(await picker.locator('[data-agent="codex"]').getAttribute("aria-pressed"), "true");
+    await picker.locator('[data-agent="codex"]').click();
+    await picker.locator('[data-agent="claude"]').click();
+    await picker.locator(".primary").click();
+    await picker.waitFor({ state: "hidden" });
+    assert.deepEqual(sent.slice(1), [{ path: "/api/library/servers/agents", body: { name: "jianmu-memory", agents: ["hidden", "claude"] } }]);
+    lib.servers[0].hidden = true;
+    await open();
+    assert.equal(await edit.count(), 0);
+    await page.locator(".lib-memtools .lib-switch").click();
+    await edit.waitFor();
+    assert.deepEqual(sent.at(-1), { path: "/api/library/servers/on", body: { name: "jianmu-memory", on: true } });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  });
+
   test(engine + ": Pangu tools open the managed bank and corrections stay with the source", async (t) => {
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
     t.after(() => browser.close());
@@ -276,7 +333,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const recalled = page.locator(`${view} .lib-memrecall`);
         await search.fill("pnpm");
         await recalled.waitFor();
-        assert.match(await recalled.textContent(), /Use pnpm for the docs site.*Hindsight/);
+        assert.match(await recalled.textContent(), /Use pnpm for the docs site/);
+        assert.ok((await recalled.textContent()).includes(w.name));
         assert.equal(await recalled.locator("button, input, .chev").count(), 0);
         assert.equal(await page.locator(`${view} .lib-mems .lib-mem`).count(), 2);
         assert.deepEqual(sent.at(-1), { path: "/api/memory/rank", body: { q: "pnpm", status: "active" } });
@@ -402,7 +460,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.ok(hs.gets > 0, "degraded did not poll");
       hs.state = "ready";
       delete hs.problem;
-      await page.locator(`${view} .lib-memhindsight .sub`, { hasText: "Hindsight is running on this computer" }).waitFor({ timeout: 8000 });
+      await page.locator(`${view} .lib-memhindsight .sub`, { hasText: words.en.ready }).waitFor({ timeout: 8000 });
       const atReady = hs.gets;
       await page.waitForTimeout(2300);
       assert.equal(hs.gets, atReady, "ready kept polling");
@@ -423,8 +481,8 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await ta.fill("Use pnpm in this repo");
       const row = page.locator(`${view} .lib-memhindsight`);
       await row.locator("button.lib-switch").click();
-      await row.locator(".sub", { hasText: "Hindsight is starting the local service…" }).waitFor();
-      await row.locator(".sub", { hasText: "Hindsight is running on this computer" }).waitFor({ timeout: 8000 });
+      await row.locator(".sub", { hasText: words.en.starting }).waitFor();
+      await row.locator(".sub", { hasText: words.en.ready }).waitFor({ timeout: 8000 });
       assert.equal(await ta.inputValue(), "Use pnpm in this repo");
       assert.equal(await page.locator(`${view} .lib-memdetail`).count(), 1, "the edit closed");
       await page.locator(`${view} .lib-tabs .opt`).first().click();

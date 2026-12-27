@@ -921,6 +921,9 @@ body.window .lib-list .lib-row { --lib-indent: 38px; }
 
 /* Memory: the digest switch, a search with its filters, and the memories */
 .lib-memcard { margin-bottom: 12px; }
+.lib-memory-agents { grid-template-columns: minmax(0, 1fr); }
+.lib-memory-agents .lib-intro { margin: 0; }
+.lib-memtools .sub, .lib-memdigest .sub { white-space: normal; }
 .lib-memory-tools { margin: 0 0 12px; }
 .lib-memory-tools .lib-memory-more { height: 28px; color: var(--fg); }
 .modal.lib:has(.lib-memory-console) { padding: var(--grip-h) 8px 8px; }

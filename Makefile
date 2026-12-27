@@ -98,6 +98,10 @@ icons:
 	@# one, and the same drawing the app tiles carry
 	@go run build/icon/gen.go web 512 internal/gui/assets/icons/icon-512.png
 	@go run build/icon/gen.go web 180 internal/gui/assets/icons/apple-touch-icon.png
+	@go run build/icon/gen.go glyph 139 internal/hindsight/brand/favicon.png
+	@go run build/icon/gen.go web 180 internal/hindsight/brand/apple-touch-icon.png
+	@go run build/icon/gen.go web 512 internal/hindsight/brand/icon-512.png
+	@go run build/icon/gen.go logo internal/hindsight/brand/logo.png
 	@go run build/icon/gen.go app 256 site/public/img/icon-256.png
 	@go run build/icon/gen.go app 64 site/public/favicon.png
 	@rm -rf build/darwin/jianmu.iconset && mkdir -p build/darwin/jianmu.iconset

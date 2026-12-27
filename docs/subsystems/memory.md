@@ -156,6 +156,15 @@ window requests `POST /api/memory/console` with `{start:true}` on demand,
 then `{start:false}` to check readiness. Only the managed Hindsight client
 can start it. A failed console install does not stop conversation memory.
 
+**Apply to agents** assigns the `jianmu-memory` MCP server to the agents
+selected in the Library. It does not enable gateway routing or instruction
+digests. The three rows show these settings separately, not a per-turn log.
+The [console installer](../../internal/hindsight/console_package.go) applies
+Jianmu artwork and UI labels to the verified package and existing local UI
+caches. It leaves API handlers, memory banks and the standalone app alone.
+When updating the console package, check the header's two logo crops, the
+mobile repository link, the yearly review and the invalidate/restore dialog.
+
 The process listening for the gateway owns [the service](../../internal/hindsight/service.go).
 It needs Node.js 22+, npm and uvx (uv) on PATH. The first start uses the
 embedded npm lockfile to install `@vectorize-io/hindsight-coding-agents`
