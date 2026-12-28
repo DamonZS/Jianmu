@@ -32,11 +32,15 @@ Release `50300481733`: `PublishPage` records milliseconds and `List` breaks
 ties by ID. In `TestArtifactsCommand`, advance the virtual clock between
 publishes to test newest-first order. Keep CLI discovery outside `synctest`.
 
-## macOS release runners (2026-12-15)
+## macOS release runners (2026-12-28)
 
 Release `49533372241` twice lost the hosted ARM64 job before any step ran.
-Build both DMGs on `macos-15-intel` with `make app APP_GOARCH=amd64` or
-`APP_GOARCH=arm64`. Keep `assetpack` native and check each app with `lipo`.
+Releases `52291981166`, `52313357797` and `52318903088` lost an Intel
+runner before checkout too. Compile the icon and both DMGs on one
+`macos-15-intel` runner. Retry allocation once only for a cancelled job
+without a checkout result, never for a workflow cancellation or build error.
+Use `make app APP_GOARCH=amd64` or `APP_GOARCH=arm64`, keep `assetpack`
+native and check each app with `lipo`. Verify and upload each DMG separately.
 
 ## Antigravity desktop on Windows
 
