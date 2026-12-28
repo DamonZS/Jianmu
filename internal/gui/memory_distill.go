@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/DamonZS/Jianmu/internal/gateway"
+	"github.com/DamonZS/Jianmu/internal/hindsight"
 	"github.com/DamonZS/Jianmu/internal/memdistill"
 	"github.com/DamonZS/Jianmu/internal/memory"
 	"github.com/DamonZS/Jianmu/internal/provider"
@@ -22,9 +24,10 @@ import (
 // from, the last run, and whether one is going.
 type distillView struct {
 	memdistill.State
-	Auto    string     `json:"auto"`
-	Models  []modelRef `json:"models"`
-	Running bool       `json:"running"`
+	Auto      string     `json:"auto"`
+	AutoDream string     `json:"autoDream"`
+	Models    []modelRef `json:"models"`
+	Running   bool       `json:"running"`
 	// Dreaming is a tidy going (Running is conversations being read)
 	Dreaming bool `json:"dreaming"`
 	// Efforts are the reasoning levels of the model in use (picked or
@@ -45,16 +48,20 @@ func readDistill() (*distillView, error) {
 		return nil, err
 	}
 	st.Done = nil // the marks are the run's, not the page's
-	v := &distillView{State: st, Auto: distillAuto(), Models: []modelRef{}, Running: memdistill.Running() && !memdistill.Dreaming(), Dreaming: memdistill.Dreaming(), Ranges: memdistill.Ranges}
+	st.Cursors = nil
+	v := &distillView{State: st, Models: []modelRef{}, Running: memdistill.Running() && !memdistill.Dreaming(), Dreaming: memdistill.Dreaming(), Ranges: memdistill.Ranges}
+	v.Auto, v.AutoDream = distillAuto()
 	if v.Running {
 		v.Doing, v.Of = memdistill.Progress()
 	}
 	inUse := st.Model
-	if inUse == "" {
+	if inUse == "" && !st.On && st.Dream {
+		inUse = v.AutoDream
+	} else if inUse == "" {
 		inUse = v.Auto
 	}
 	if inUse != "" {
-		v.Efforts, v.EffortNow = gateway.ModelEfforts(inUse), gateway.SideEffort(inUse, st.Effort)
+		v.Efforts, v.EffortNow = gateway.ModelEfforts(inUse), gateway.SideEffort(inUse, cmp.Or(st.Effort, "none"))
 	}
 	for _, e := range provider.Served() {
 		if e.Group != "" || e.Provider.Ready() && !e.Provider.DecideOnly() {
@@ -68,7 +75,11 @@ func readDistill() (*distillView, error) {
 	return v, nil
 }
 
-func distillAuto() string { return gateway.AutoMemory() }
+func distillAuto() (read, tidy string) {
+	state, _ := hindsight.Read()
+	models := state.Config.Models(gateway.AutomaticMemory)
+	return models.Extract, models.Consolidate
+}
 
 // distillComplete sends one request through the gateway this process
 // serves, as any agent's goes: routed, masked and counted, under the
@@ -86,7 +97,7 @@ func distillComplete(ctx context.Context, model, effort, system, user string) (s
 	if err != nil {
 		return "", err
 	}
-	body = gateway.WithSideEffort(body, model, effort)
+	body = gateway.WithSideEffort(body, model, cmp.Or(effort, "none"))
 	req, err := http.NewRequestWithContext(gateway.MemoryInference(ctx, model), "POST", gateway.URL()+"/v1/messages", strings.NewReader(string(body)))
 	if err != nil {
 		return "", err
@@ -139,12 +150,9 @@ func keepDistilling(ctx context.Context) {
 	memdistill.Keep(ctx, 5*time.Minute, time.Hour, distillAuto, distillComplete)
 }
 
-// distillNow reads every conversation due in the background, for the
-// switch turned on, a model or a longer range picked, and the Read now
-// button; the tab polls while it runs, and Stop ends it (RealZeroP27 on
-// X: the hourly 10 read 400 in 40 hours).
 var distillNow = func() {
-	go memdistill.ReadAll(backendCtx, distillAuto(), distillComplete)
+	read, _ := distillAuto()
+	go memdistill.ReadAll(backendCtx, read, distillComplete)
 }
 
 // distillStop ends the run going.
@@ -159,11 +167,6 @@ func memoryDistillRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, v)
 	})
-	// {on, model, effort?, days?, keep?}: switched or a model picked;
-	// switched on, it reads at once. effort and days, when sent, pick the
-	// reasoning level and how far back it reads; a longer range reads at
-	// once too. keep, when sent, puts what is found in use at once
-	// (memdistill.SetKeep, #8712)
 	mux.HandleFunc("POST /api/memory/distill", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct {
 			On     bool    `json:"on"`
@@ -180,7 +183,6 @@ func memoryDistillRoutes(mux *http.ServeMux) {
 			fail(rw, fmt.Errorf("a model's id such as codex/gpt-5.5, not %q", in.Model))
 			return
 		}
-		was, _ := memdistill.Load()
 		if in.Effort != nil {
 			if _, err := memdistill.SetEffort(*in.Effort); err != nil {
 				fail(rw, err)
@@ -193,29 +195,21 @@ func memoryDistillRoutes(mux *http.ServeMux) {
 				return
 			}
 		}
-		longer := false
 		if in.Days != nil {
-			st, err := memdistill.SetRange(*in.Days)
-			if err != nil {
+			if _, err := memdistill.SetRange(*in.Days); err != nil {
 				fail(rw, err)
 				return
 			}
-			longer = st.Since.Before(was.Since)
 		}
 		if _, err := memdistill.Set(in.On, in.Model); err != nil {
 			fail(rw, err)
 			return
-		}
-		read := in.On && (!was.On || was.Model != in.Model || longer)
-		if read {
-			distillNow()
 		}
 		v, err := readDistill()
 		if err != nil {
 			fail(rw, err)
 			return
 		}
-		v.Running = v.Running || read
 		writeJSON(rw, v)
 	})
 	mux.HandleFunc("POST /api/memory/distill/run", func(rw http.ResponseWriter, r *http.Request) {
@@ -283,5 +277,6 @@ func memoryDistillRoutes(mux *http.ServeMux) {
 
 // dreamNow tidies memory in the background, for the Tidy now button.
 var dreamNow = func() {
-	go memdistill.Dream(backendCtx, distillAuto(), distillComplete)
+	_, tidy := distillAuto()
+	go memdistill.Dream(backendCtx, tidy, distillComplete)
 }

@@ -1,6 +1,7 @@
 package hindsight
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"log"
@@ -14,8 +15,35 @@ import (
 )
 
 type Config struct {
-	On    bool   `json:"on"`
-	Model string `json:"model"`
+	On               bool   `json:"on"`
+	Model            string `json:"model"`
+	Fastest          bool   `json:"fastest,omitempty"`
+	ExtractModel     string `json:"extractModel,omitempty"`
+	ConsolidateModel string `json:"consolidateModel,omitempty"`
+	ReflectModel     string `json:"reflectModel,omitempty"`
+}
+
+type Models struct {
+	Fastest     string `json:"auto"`
+	Extract     string `json:"autoExtract"`
+	Consolidate string `json:"autoConsolidate"`
+	Reflect     string `json:"autoReflect"`
+}
+
+func (cfg Config) Models(automatic func() Models) Models {
+	var defaults Models
+	shared := cfg.Model
+	if shared == "" && (cfg.ExtractModel == "" || cfg.ConsolidateModel == "" || cfg.ReflectModel == "") {
+		defaults = automatic()
+		if cfg.Fastest {
+			shared = defaults.Fastest
+		}
+	}
+	return Models{
+		Extract:     cmp.Or(cfg.ExtractModel, shared, defaults.Extract),
+		Consolidate: cmp.Or(cfg.ConsolidateModel, shared, defaults.Consolidate),
+		Reflect:     cmp.Or(cfg.ReflectModel, shared, defaults.Reflect),
+	}
 }
 
 type View struct {
@@ -80,8 +108,14 @@ func Read() (View, error) {
 }
 
 func Save(cfg Config) error {
-	if cfg.Model != "" && (!strings.Contains(cfg.Model, "/") || strings.ContainsAny(cfg.Model, "\r\n\x00")) {
-		return errors.New("expected provider/model")
+	for _, model := range []string{cfg.Model, cfg.ExtractModel, cfg.ConsolidateModel, cfg.ReflectModel} {
+		if model == "" {
+			continue
+		}
+		vendor, name, _ := strings.Cut(model, "/")
+		if vendor == "" || name == "" || strings.ContainsAny(model, "\r\n\x00") {
+			return errors.New("expected provider/model")
+		}
 	}
 	unlock, held := filelock.Lock(path()+".lock", filelock.Wait)
 	if !held {

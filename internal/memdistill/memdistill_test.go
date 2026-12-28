@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/DamonZS/Jianmu/internal/memory"
@@ -104,10 +105,11 @@ func TestSecondConversationPutsItInUse(t *testing.T) {
 			}
 		}
 	}
-	// a goes on and is read again: still one conversation
+	// a's last turn moves but the user said nothing new: not sent again;
+	// still one conversation
 	sb.at = sb.at.Add(time.Hour)
 	sb.list[0].Last = sb.at.Add(-40 * time.Minute)
-	if res, err := Run(context.Background(), "a/m", sb.complete); err != nil || res.Read != 1 || res.Added != 0 {
+	if res, err := Run(context.Background(), "a/m", sb.complete); err != nil || res.Read != 0 || res.Added != 0 {
 		t.Fatalf("%+v %v", res, err)
 	}
 	if ms := memories(t); len(ms) != 1 || ms[0].Status != memory.Candidate || len(ms[0].Sources) != 1 {
@@ -174,6 +176,12 @@ func (sb *sandbox) session(id string, ago time.Duration, said ...string) *sessio
 	}
 	sb.trs[id] = sessions.Transcript{Parts: parts}
 	return &sb.list[len(sb.list)-1]
+}
+
+func (sb *sandbox) add(id string, ps ...sessions.Part) {
+	tr := sb.trs[id]
+	tr.Parts = append(tr.Parts, ps...)
+	sb.trs[id] = tr
 }
 
 func (sb *sandbox) complete(_ context.Context, model, effort, system, user string) (string, error) {
@@ -277,15 +285,19 @@ func TestReadsQuietSessionsOnce(t *testing.T) {
 	if res, err := Run(context.Background(), "auto/m", sb.complete); err != nil || res.Read != 0 || len(sb.asked) != 1 {
 		t.Fatalf("read again: %+v %v %q", res, err, sb.asked)
 	}
-	// it went on: read again, once quiet, with the model picked; the same
-	// memories aren't added twice
+	// it went on with a new user turn: read again, once quiet, with the
+	// model picked, only the new slice; the same memories aren't added
+	// twice
 	sb.at = sb.at.Add(time.Hour)
 	sb.list[0].Last = sb.at.Add(-40 * time.Minute)
+	sb.add("quiet",
+		sessions.Part{Role: "user", Kind: "text", Text: "quiet: and one more"},
+		sessions.Part{Role: "assistant", Kind: "text", Text: "Done."})
 	on(t, "picked/m")
 	if res, err := Run(context.Background(), "auto/m", sb.complete); err != nil || res.Read != 2 || res.Added != 0 {
 		t.Fatalf("%+v %v %q", res, err, sb.asked)
 	}
-	if got := sb.asked[1:]; got[0] != "picked/m User: quiet: we deploy with make ship" || got[1] != "picked/m User: going: one" {
+	if got := sb.asked[1:]; got[0] != "picked/m User: never use npm here, pnpm only" || got[1] != "picked/m User: going: one" {
 		t.Fatalf("%q", got)
 	}
 	if n := len(memories(t)); n != 3 {
@@ -542,6 +554,219 @@ func TestOldConversationReadOnce(t *testing.T) {
 	}
 	if st, _ := Load(); len(st.Done) != 1 || st.Done["codex/new"].IsZero() {
 		t.Fatalf("%+v", st.Done)
+	}
+}
+
+// A session read once that goes on: an assistant reply or a moved last
+// turn without a word from the user isn't sent again; new user turns
+// send only what was added, with one round of context; a rewritten
+// conversation is read whole again; a failed request advances nothing.
+// One conversation's turns are never sent with another's.
+func TestIncrementalReadsOnlyNewTurns(t *testing.T) {
+	sb := newSandbox(t)
+	on(t, "")
+	var users []string
+	sb.reply = func(user string) (string, error) {
+		users = append(users, user)
+		_, conv, _ := strings.Cut(user, "Conversation:\n\n")
+		if strings.Contains(conv, "third: not npm") {
+			return `[{"text":"Never installs with npm","kind":"rule","scope":"global","quote":"third: not npm"}]`, nil
+		}
+		return "[]", nil
+	}
+	sb.session("a", time.Hour, "first: use pnpm", "second: keep tests fast")
+	sb.session("b", time.Hour, "bee: keep it small", "bee: no tabs")
+	a, b := &sb.list[0], &sb.list[1]
+	if res, err := Run(context.Background(), "a/m", sb.complete); err != nil || res.Read != 2 || len(sb.asked) != 2 {
+		t.Fatalf("first read: %+v %v %q", res, err, sb.asked)
+	}
+	if !strings.Contains(users[0], "User: first: use pnpm") || !strings.Contains(users[0], "User: second: keep tests fast") {
+		t.Fatalf("first read not whole: %q", users[0])
+	}
+
+	// an assistant reply and a moved last turn, the user said nothing new
+	sb.at = sb.at.Add(time.Hour)
+	a.Last = sb.at.Add(-40 * time.Minute)
+	sb.add("a", sessions.Part{Role: "assistant", Kind: "text", Text: "More detail."})
+	if res, err := Run(context.Background(), "a/m", sb.complete); err != nil || res.Read != 0 || len(sb.asked) != 2 {
+		t.Fatalf("assistant only: %+v %v %q", res, err, sb.asked)
+	}
+	if st, _ := Load(); !st.Done["codex/a"].Equal(a.Last) {
+		t.Fatalf("mark not moved: %+v", st.Done)
+	}
+
+	// a new user turn sends only it and the round before, never another
+	// conversation's turns
+	a.Last = sb.at.Add(-30 * time.Minute)
+	sb.add("a",
+		sessions.Part{Role: "user", Kind: "text", Text: "third: not npm"},
+		sessions.Part{Role: "assistant", Kind: "text", Text: "Understood."})
+	b.Last = sb.at.Add(-30 * time.Minute)
+	sb.add("b",
+		sessions.Part{Role: "user", Kind: "text", Text: "bee: third"},
+		sessions.Part{Role: "assistant", Kind: "text", Text: "Sure."})
+	if res, err := Run(context.Background(), "a/m", sb.complete); err != nil || res.Read != 2 || res.Added != 1 || len(sb.asked) != 4 {
+		t.Fatalf("new turns: %+v %v %q", res, err, sb.asked)
+	}
+	for _, u := range users[2:] {
+		switch {
+		case strings.Contains(u, "User: third: not npm"):
+			for _, w := range []string{"User: second: keep tests fast", "User: third: not npm", "Assistant: Done.", "Assistant: Understood."} {
+				if !strings.Contains(u, w) {
+					t.Errorf("new turn missing %q:\n%s", w, u)
+				}
+			}
+			for _, w := range []string{"User: first: use pnpm", "bee:"} {
+				if strings.Contains(u, w) {
+					t.Errorf("new turn sent %q:\n%s", w, u)
+				}
+			}
+		case strings.Contains(u, "User: bee: third"):
+			for _, w := range []string{"User: bee: no tabs", "User: bee: third"} {
+				if !strings.Contains(u, w) {
+					t.Errorf("bee new turn missing %q:\n%s", w, u)
+				}
+			}
+			for _, w := range []string{"User: bee: keep it small", "third: not npm"} {
+				if strings.Contains(u, w) {
+					t.Errorf("bee new turn sent %q:\n%s", w, u)
+				}
+			}
+		default:
+			t.Errorf("unexpected request:\n%s", u)
+		}
+	}
+
+	// assistant text added again, still no new user turn: no request
+	a.Last = sb.at.Add(-20 * time.Minute)
+	sb.add("a", sessions.Part{Role: "assistant", Kind: "text", Text: "Still more."})
+	if res, err := Run(context.Background(), "a/m", sb.complete); err != nil || res.Read != 0 || len(sb.asked) != 4 {
+		t.Fatalf("assistant only again: %+v %v %q", res, err, sb.asked)
+	}
+
+	// a failed request advances neither mark nor cursor; the same new tap
+	// is sent again next time
+	var fail bool
+	sb.reply = func(user string) (string, error) {
+		users = append(users, user)
+		if fail {
+			return "", errors.New("429 out of allowance")
+		}
+		return "[]", nil
+	}
+	sb.at = sb.at.Add(time.Hour)
+	a.Last = sb.at.Add(-40 * time.Minute)
+	sb.add("a",
+		sessions.Part{Role: "user", Kind: "text", Text: "fourth: retry me"},
+		sessions.Part{Role: "assistant", Kind: "text", Text: "Will do."})
+	st, _ := Load()
+	if c := st.Cursors["codex/a"]; c.Turns != 3 || c.Digest == "" {
+		t.Fatalf("no cursor for the new turn: %+v", st.Cursors)
+	}
+	before := st.Done["codex/a"]
+	beforeCur := st.Cursors["codex/a"]
+	fail = true
+	if _, err := Run(context.Background(), "a/m", sb.complete); err == nil || !strings.Contains(err.Error(), "429") {
+		t.Fatal(err)
+	}
+	st, _ = Load()
+	if !st.Done["codex/a"].Equal(before) || st.Cursors["codex/a"] != beforeCur {
+		t.Fatalf("failure advanced the mark: %+v %+v", st.Done, st.Cursors)
+	}
+	fail = false
+	if res, err := Run(context.Background(), "a/m", sb.complete); err != nil || res.Read != 1 || !strings.Contains(users[len(users)-1], "fourth: retry me") {
+		t.Fatalf("retry: %+v %v %q", res, err, users[len(users)-1])
+	}
+	if st, _ := Load(); st.Cursors["codex/a"].Turns != 4 {
+		t.Fatalf("cursor after retry: %+v", st.Cursors)
+	}
+
+	// the user's earlier words rewritten: read whole again
+	tr := sb.trs["a"]
+	parts := tr.Parts
+	for i := range parts {
+		if parts[i].Role == "user" && parts[i].Text == "first: use pnpm" {
+			parts[i].Text = "first: use yarn"
+		}
+	}
+	sb.trs["a"] = sessions.Transcript{Parts: parts}
+	sb.at = sb.at.Add(time.Hour)
+	a.Last = sb.at.Add(-40 * time.Minute)
+	if res, err := Run(context.Background(), "a/m", sb.complete); err != nil || res.Read != 1 {
+		t.Fatalf("rewritten: %+v %v", res, err)
+	}
+	last := users[len(users)-1]
+	if !strings.Contains(last, "User: first: use yarn") || !strings.Contains(last, "User: second: keep tests fast") {
+		t.Fatalf("rewritten not sent whole:\n%s", last)
+	}
+}
+
+func TestAutomaticLearningContinuesWithoutReplayingIdleChats(t *testing.T) {
+	sb := newSandbox(t)
+	on(t, "")
+	session := sb.session("chat", time.Hour, "a preference", "a correction")
+	if _, err := SetDream(true); err != nil {
+		t.Fatal(err)
+	}
+	sb.at = sb.at.AddDate(0, 0, 1)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go Keep(ctx, 5*time.Minute, time.Hour, func() (string, string) { return "local/cheap", "local/strong" }, sb.complete)
+		time.Sleep(3 * time.Hour)
+		synctest.Wait()
+		state, err := Load()
+		if err != nil || len(sb.asked) != 1 || state.Dreamt.IsZero() {
+			t.Fatalf("automatic learning and tidy: %v %v %v", sb.asked, state.Dreamt, err)
+		}
+		if state.LastModel != "local/cheap" || state.DreamModel != "local/strong" {
+			t.Fatalf("automatic models: read %q, tidy %q", state.LastModel, state.DreamModel)
+		}
+		sb.add(session.ID, sessions.Part{Role: "user", Kind: "text", Text: "one more change"})
+		session.Last = sb.at.Add(-time.Hour)
+		time.Sleep(time.Hour)
+		synctest.Wait()
+		if len(sb.asked) != 2 {
+			t.Fatalf("did not resume after new input: %v", sb.asked)
+		}
+	})
+}
+
+// A state written before cursors existed keeps its marks: a changed
+// session is read whole once, then only what is added. What waits To
+// review proposed again from the same conversation confirms nothing.
+func TestIncrementalOldStateAndSameSession(t *testing.T) {
+	sb := newSandbox(t)
+	at := sb.at
+	if err := os.WriteFile(Path(), []byte(`{"on":true,"done":{"codex/a":"`+at.Add(-2*time.Hour).Format(time.RFC3339)+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sb.session("a", time.Hour, "a: use pnpm", "a: tabs")
+	a := &sb.list[0]
+	sb.reply = func(string) (string, error) {
+		return `[{"text":"Uses pnpm","kind":"preference","scope":"global","quote":"use pnpm"}]`, nil
+	}
+	if res, err := Run(context.Background(), "a/m", sb.complete); err != nil || res.Read != 1 || res.Added != 1 {
+		t.Fatalf("old state: %+v %v", res, err)
+	}
+	if len(sb.asked) != 1 || !strings.Contains(sb.asked[0], "User: a: use pnpm") {
+		t.Fatalf("old state not read whole: %q", sb.asked)
+	}
+	st, _ := Load()
+	if c := st.Cursors["codex/a"]; c.Turns != 2 || c.Digest == "" {
+		t.Fatalf("no cursor: %+v", st)
+	}
+	sb.at = sb.at.Add(time.Hour)
+	a.Last = sb.at.Add(-40 * time.Minute)
+	sb.add("a",
+		sessions.Part{Role: "user", Kind: "text", Text: "a: same again"},
+		sessions.Part{Role: "assistant", Kind: "text", Text: "Okay."})
+	if res, err := Run(context.Background(), "a/m", sb.complete); err != nil || res.Read != 1 || res.Added != 0 {
+		t.Fatalf("same session: %+v %v", res, err)
+	}
+	ms := memories(t)
+	if len(ms) != 1 || ms[0].Status != memory.Candidate || len(ms[0].Sources) != 1 {
+		t.Fatalf("same conversation confirmed itself: %+v", ms)
 	}
 }
 

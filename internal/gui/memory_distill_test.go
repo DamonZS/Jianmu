@@ -79,6 +79,12 @@ func TestDistillCompleteThroughGateway(t *testing.T) {
 	if lv := gateway.ModelEfforts("dt/m1"); len(lv) != 4 {
 		t.Fatalf("levels %q", lv)
 	}
+	if _, err := distillComplete(context.Background(), "dt/m1", "", "s", "u"); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := json.Marshal(got); gjson.GetBytes(body, "thinking.type").String() != "disabled" {
+		t.Fatalf("default learning ignored the lowest supported effort: %s", body)
+	}
 	if _, err := distillComplete(context.Background(), "dt/m1", "xhigh", "s", "u"); err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +155,7 @@ func TestDreamRoutes(t *testing.T) {
 
 // The row's route picks how far back reading looks and the level its
 // model is asked at, each only when sent: the switch's own {on, model}
-// keeps both. A longer range reads at once; a range or level not
+// keeps both. A longer range does not start a read; a range or level not
 // offered is refused, and the view offers the ranges and the model's
 // levels.
 func TestDistillRangeAndEffortRoutes(t *testing.T) {
@@ -169,16 +175,16 @@ func TestDistillRangeAndEffortRoutes(t *testing.T) {
 		json.Unmarshal(rec.Body.Bytes(), &v)
 		return rec.Code, v
 	}
-	if _, v := post(`{"on":true,"model":""}`); !v.On || v.Days != 0 || v.Effort != "" || reads != 1 || len(v.Ranges) != 5 {
+	if _, v := post(`{"on":true,"model":""}`); !v.On || v.Days != 0 || v.Effort != "" || reads != 0 || len(v.Ranges) != 5 {
 		t.Fatalf("on: %+v %d", v, reads)
 	}
-	if _, v := post(`{"on":true,"model":"","days":90,"effort":"high"}`); v.Days != 90 || v.Effort != "high" || reads != 2 || !v.Running {
+	if _, v := post(`{"on":true,"model":"","days":90,"effort":"high"}`); v.Days != 90 || v.Effort != "high" || reads != 0 || v.Running {
 		t.Fatalf("90 days, high: %+v %d", v.State, reads)
 	}
-	if _, v := post(`{"on":true,"model":""}`); v.Days != 90 || v.Effort != "high" || reads != 2 {
+	if _, v := post(`{"on":true,"model":"vendor/small"}`); v.Days != 90 || v.Effort != "high" || reads != 0 {
 		t.Fatalf("the switch's body changed them: %+v %d", v.State, reads)
 	}
-	if _, v := post(`{"on":true,"model":"","days":30}`); v.Days != 30 || reads != 2 {
+	if _, v := post(`{"on":true,"model":"","days":30}`); v.Days != 30 || reads != 0 {
 		t.Fatalf("a shorter range read again: %+v %d", v.State, reads)
 	}
 	if _, v := post(`{"on":true,"model":"","effort":""}`); v.Effort != "" {
@@ -188,6 +194,11 @@ func TestDistillRangeAndEffortRoutes(t *testing.T) {
 		if code, _ := post(bad); code == 200 {
 			t.Fatalf("%s taken", bad)
 		}
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/memory/distill/run", strings.NewReader(`{}`)))
+	if rec.Code != 200 || reads != 1 {
+		t.Fatalf("manual read: %s, %d calls", rec.Body, reads)
 	}
 }
 
@@ -213,10 +224,10 @@ func TestDistillKeepRoute(t *testing.T) {
 		}
 		return v
 	}
-	if v := post("POST", `{"on":true,"model":""}`); v["keep"] != nil || reads != 1 {
+	if v := post("POST", `{"on":true,"model":""}`); v["keep"] != nil || reads != 0 {
 		t.Fatalf("on: %+v %d", v, reads)
 	}
-	if v := post("POST", `{"on":true,"model":"","keep":true}`); v["keep"] != true || reads != 1 {
+	if v := post("POST", `{"on":true,"model":"","keep":true}`); v["keep"] != true || reads != 0 {
 		t.Fatalf("keep: %+v %d", v, reads)
 	}
 	if st, _ := memdistill.Load(); !st.Keep || !st.On {
@@ -228,7 +239,7 @@ func TestDistillKeepRoute(t *testing.T) {
 	if v := post("POST", `{"on":true,"model":""}`); v["keep"] != true {
 		t.Fatalf("the switch's body changed it: %+v", v)
 	}
-	if v := post("POST", `{"on":true,"model":"","keep":false}`); v["keep"] != nil || reads != 1 {
+	if v := post("POST", `{"on":true,"model":"","keep":false}`); v["keep"] != nil || reads != 0 {
 		t.Fatalf("off: %+v %d", v, reads)
 	}
 }

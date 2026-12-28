@@ -121,8 +121,11 @@ It is independent of the instruction digest and Learn from conversations.
 Turning it off stops the combined lookup, the managed console and new
 Hindsight processing; neither store is deleted.
 `GET /api/memory/hindsight` and `POST` with
-`{on,model}` expose the saved choice, `auto`, `state` and a fixed `problem`
-code on failure. `hindsight.json` beside `memory.json` holds only the choice.
+`{on,model}` accept optional `fastest`, `extractModel`, `consolidateModel`
+and `reflectModel`. Both return the saved choices, `auto` (fastest),
+`autoExtract`, `autoConsolidate`, `autoReflect` (Smart saving candidates),
+`state` and a fixed `problem` code on failure. `hindsight.json` beside
+`memory.json` holds only the choices.
 During `starting`, `stage` identifies `node`, `uvx`, `runtime`, `python`,
 `models` or `startup`. Optional `percent` counts downloaded bytes for the
 current stage, not overall installation time. **Try again** after a setup
@@ -226,13 +229,40 @@ The database runs locally, but recall synthesis, extraction, and page updates
 use the chosen Jianmu provider and may send content there and incur charges.
 The private model callback accepts only Chat/Responses on loopback, goes
 through the serving gateway, and marks its own requests in-process to avoid
-recursion. A manual model ID wins. An empty choice uses
-[`AutoMemory`](../../internal/gateway/memory_model.go) on each inference:
-exclude resting and exhausted candidates, estimate a 200-token answer from
-recent first-token time and throughput using `routes.Estimate`, and fall
-back to the first eligible model if none is measured. No synthetic speed
-probes are sent. Missing prerequisites or a stopped service leave the
-conversation route working. Startup is retried in the background.
+recursion. A stage's manual model wins, then the shared memory model, then
+the selected automatic mode. No agent model or routing group is changed.
+[`AutomaticMemory`](../../internal/gateway/memory_model.go) excludes resting
+and exhausted seats and non-chat models. It sends no speed or classification
+probes. Missing prerequisites or a stopped service leave the conversation
+route working. Startup is retried in the background.
+
+- **Smart saving** (default) ranks extraction, classification, deduplication
+  and automatic session recall
+  by current input plus output price (`PriceAt` and `In`, as in Cheapest
+  first), using speed to break ties. A known zero counts; an unknown price
+  does not. Consolidation, conflict decisions, page refresh and deep reflection
+  use the routing templates' strength ranking among priced candidates, with
+  the cheaper provider first for otherwise equal models. This is a catalog
+  heuristic, not a quality measurement or a spending cap.
+- **Automatic (fastest)**, also the fallback when no prices are known, estimates
+  a 200-token answer from recent first-token time and throughput using
+  `routes.Estimate`. With no measurements it uses the first eligible model.
+
+The managed worker stays on. Startup skips the paid model verification
+request. Retain and consolidation each allow two concurrent model calls
+and one retry per call; the consolidation batch has two outer attempts.
+These are engine limits, not a cap on gateway failover or the total cost
+of a job. The private callback consumes `jianmu_task` before routing. The
+engine sends deduplication through its consolidation client; the response
+schema `_DedupDecision` identifies it in both strict and prompt-schema mode.
+The pinned runtime's automatic session synthesis uses the reflect client too.
+The fixed `buildReflectQuery` opening after the timestamp identifies it;
+other reflect requests keep the deep model. Check both formats when updating
+the runtime. The economical tasks ask for the lowest known Chat reasoning
+level (thinking off on DeepSeek) unless explicitly set. A Chat
+provider that returns SSE to a non-streaming memory request is decoded
+into one completion without a second generation. Errors and cut streams
+are not reported as successful extractions.
 
 Verification: `go test -tags nogui ./internal/hindsight` and
 `go test -tags nogui ./internal/memory ./internal/gateway ./internal/gui -run 'TestPangu|TestHindsight'`
@@ -312,9 +342,8 @@ further (`State.Since`), unless a range is picked.
   the picker keeps its own `Since` until a range is picked
   (`TestRangePicked`). Every range reads from the latest 400 conversations
   (`Listed`).
-- A backlog is read at once when the user asks (`ReadAll`, through
-  `distillNow`): switched on, a model or a longer range picked, Read now.
-  It reads every conversation due, one request at a time, and the row
+- **Read all pending** processes the backlog (`ReadAll`, through `distillNow`),
+  one request at a time. The row
   shows how far it has gone (`Progress`, `doing` of `of` in the view)
   with a Stop (`Stop`, `POST /api/memory/distill/stop`; switching off
   stops it too). A stop or a failure leaves the rest for the next run,
@@ -337,6 +366,12 @@ further (`State.Since`), unless a range is picked.
   least two turns, and skips the gateway's own records, read-only
   agents, subagent sessions and its own agent (`memory`). One run at a
   time, in this process and across processes (`.run` lock).
+- Each successful read saves a user-turn count and prefix digest (`cursors`)
+  beside its `done` mark. No message text is stored there. An assistant-only
+  update advances the mark without a model call. An append sends one previous
+  exchange plus the new turns. A missing cursor, shortened history or edited
+  prefix falls back to the normal bounded transcript. A failed model request
+  advances neither cursor nor mark (`TestIncrementalReadsOnlyNewTurns`).
 - What is sent: the conversation's user and assistant text only (no
   tools, no reasoning), cut to 24k characters keeping the head and the
   tail, plus the memories already kept for that project, under neutral
@@ -345,12 +380,13 @@ further (`State.Since`), unless a range is picked.
 - The request goes through the gateway this process serves
   (`distillComplete`), as `x-api-key: jianmu-memory`, so it is routed,
   masked and counted in Usage under the agent `memory`
-  (`TestDistillCompleteThroughGateway`). With no model picked it uses
-  `gateway.AutoMemory()` (the same speed-based selection as Hindsight,
-  with its own manual override). A reasoning level picked (`State.Effort`,
+  (`TestDistillCompleteThroughGateway`). Unless the user picked a desktop
+  model, learning follows the extraction selection (`auto`) and nightly
+  tidy follows consolidation (`autoDream`). A reasoning level picked (`State.Effort`,
   `SetEffort`) is fitted to the model's levels and sent as thinking with
   room for it (`gateway.WithSideEffort`, as Vision and Searcher do);
-  Default sends none. Run and the nightly tidy both use it
+  Default requests the lowest known level and leaves unknown models alone.
+  Run and the nightly tidy both use it
   (`TestEffortPicked`).
 - Each proposal is saved as an inferred candidate (To review) with its
   conversation as the source and the quote it rests on; at most 5 per
@@ -362,8 +398,8 @@ further (`State.Since`), unless a range is picked.
   leaves the conversation to be read again next time
   (`TestFailureAndCap`).
 - Routes: `GET /api/memory/distill`, `POST /api/memory/distill`
-  `{on, model, effort?, days?}` (switching on, a new model, or a longer
-  range reads at once; a bad level or range is a 400,
+  `{on, model, effort?, days?}` (settings never start a read;
+  a bad level or range is a 400,
   `TestDistillRangeAndEffortRoutes`) and
   `POST /api/memory/distill/run`. The row polls every 2s while a run
   goes and reloads the memories when it ends.
@@ -378,7 +414,7 @@ off until switched on under Memory → Tidy up every night.
 - Due once a day from 03:00 local (`DreamHour`), never before the first
   03:00 after it was switched on (`Dreams`, `TestDreamsOnceANight`). `Keep`
   runs it after the hourly distill run; Tidy now runs it at once. It
-  shares distillation's model, run lock and `distill.json`.
+  shares distillation's manual model override, run lock and `distill.json`.
 - What is sent: per scope with two or more active or candidate memories
   and at least one not fixed, up to 120 (`perAsk`) a request, each as
   `nN | kind | date | used N× | [fixed |] text — why`. Ids are replaced by
@@ -393,8 +429,9 @@ off until switched on under Memory → Tidy up every night.
   by it. A stale memory is archived with the model's reason.
 - An inferred candidate left unreviewed for 30 days (`Unreviewed`) is
   archived as well, with no request needed.
-- A failed request changes nothing and is kept to show
-  (`TestDreamFailureChangesNothing`).
+- A failure leaves memory and the previous undo intact. `dreamTried` keeps
+  it from retrying every hour until the next night. Tidy now can retry
+  immediately (`TestDreamFailureChangesNothing`).
 - What the last tidy did is kept in `distill.json` (`changes`). Undo puts
   it back once (`Untidy`), leaving what the user changed since: a memory
   they brought back or archived, or a merged one they edited

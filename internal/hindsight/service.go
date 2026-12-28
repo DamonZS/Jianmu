@@ -89,9 +89,9 @@ func (client *Client) Request(ctx context.Context, method string, input Input) (
 	return reply, nil
 }
 
-type ModelHandler func(string) http.Handler
+type ModelHandler func(Config) http.Handler
 
-func Start(parent context.Context, handler ModelHandler, auto func() string) func() {
+func Start(parent context.Context, handler ModelHandler, auto func() Models) func() {
 	ctx, cancel := context.WithCancel(parent)
 	done := make(chan struct{})
 	go func() {
@@ -102,7 +102,7 @@ func Start(parent context.Context, handler ModelHandler, auto func() string) fun
 	return func() { cancel(); <-done }
 }
 
-func manage(ctx context.Context, handler ModelHandler, auto func() string) {
+func manage(ctx context.Context, handler ModelHandler, auto func() Models) {
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	var previous Config
@@ -127,15 +127,12 @@ func manage(ctx context.Context, handler ModelHandler, auto func() string) {
 			previous = cfg
 		}
 		if cfg.On && exited == nil && time.Now().After(retry) {
-			model := cfg.Model
-			if model == "" {
-				model = auto()
-			}
-			if model == "" {
+			models := cfg.Models(auto)
+			if models.Extract == "" {
 				report(cfg, "degraded", "model")
 			} else {
 				report(cfg, "starting", "")
-				exited, stop = launch(ctx, handler, cfg, model)
+				exited, stop = launch(ctx, handler, cfg, models)
 			}
 		}
 		select {
@@ -157,10 +154,10 @@ func manage(ctx context.Context, handler ModelHandler, auto func() string) {
 	}
 }
 
-func launch(parent context.Context, handler ModelHandler, cfg Config, model string) (<-chan string, context.CancelFunc) {
+func launch(parent context.Context, handler ModelHandler, cfg Config, models Models) (<-chan string, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	exited := make(chan string, 1)
-	go func() { exited <- serve(ctx, handler, cfg, model) }()
+	go func() { exited <- serve(ctx, handler, cfg, models) }()
 	return exited, cancel
 }
 
@@ -257,7 +254,7 @@ func environment(home, uvx string) []string {
 	return append(env, "HOME="+home, "USERPROFILE="+home, "PATH="+filepath.Dir(uvx)+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func serve(ctx context.Context, handler ModelHandler, cfg Config, model string) string {
+func serve(ctx context.Context, handler ModelHandler, cfg Config, selected Models) string {
 	dir := appdir.Join(appdir.Cache(), "hindsight")
 	home := appdir.Join(appdir.Config(), "hindsight")
 	if os.MkdirAll(home, 0o700) != nil || os.MkdirAll(dir, 0o700) != nil {
@@ -290,7 +287,11 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, model string) 
 	if err != nil {
 		return "gateway"
 	}
-	modelServer := &http.Server{Handler: handler(cfg.Model), ReadHeaderTimeout: 10 * time.Second}
+	modelServer := &http.Server{
+		Handler:           handler(cfg),
+		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
 	defer modelServer.Close()
 	go modelServer.Serve(listener)
 	bridge, _ := files.ReadFile("bridge.mjs")
@@ -316,7 +317,8 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, model string) 
 	start, cancel := context.WithTimeout(ctx, 8*time.Minute)
 	defer cancel()
 	var state string
-	params := map[string]string{"model": model, "url": "http://" + listener.Addr().String() + "/v1", "port": apiPort,
+	params := map[string]string{"model": selected.Extract, "consolidate": selected.Consolidate, "reflect": selected.Reflect,
+		"url": "http://" + listener.Addr().String() + "/v1", "port": apiPort,
 		"embedding": models[0], "reranker": models[1]}
 	if err := client.call(start, "start", params, &state); errors.Is(err, context.DeadlineExceeded) {
 		return "timeout"

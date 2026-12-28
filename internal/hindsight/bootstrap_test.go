@@ -163,7 +163,7 @@ func TestBootstrapIsolatedNoSystemTools(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("PATH", home)
 	defer status.Store(nil)
-	if got := serve(context.Background(), nil, Config{On: true}, "test/fast"); got != "node" {
+	if got := serve(context.Background(), nil, Config{On: true}, Models{Extract: "test/fast"}); got != "node" {
 		t.Fatalf("empty PATH: %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(appdir.Cache(), "hindsight", "tools")); !os.IsNotExist(err) {

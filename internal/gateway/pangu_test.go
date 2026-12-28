@@ -97,7 +97,7 @@ func TestPanguScopedRecall(t *testing.T) {
 func TestPanguLocalWhileServiceUnavailable(t *testing.T) {
 	fresh(t)
 	kept := panguSave(t, "Use metric units", memory.Preference, memory.Global, memory.Active)
-	stop := hindsight.Start(t.Context(), nil, func() string { return "" })
+	stop := hindsight.Start(t.Context(), nil, func() hindsight.Models { return hindsight.Models{} })
 	defer stop()
 	for deadline := time.Now().Add(3 * time.Second); ; {
 		if view, _ := hindsight.Read(); view.Problem == "model" {

@@ -70,14 +70,15 @@ Open **Library → Pangu Memory**. Agents can use memory in three ways, separate
 
 **Try it across agents.** Give Claude Code and Codex the memory tools. Tell Claude Code, “Save this for this project only: write commit messages in Chinese and name the module on the first line.” Open the same project in Codex and ask, “Check project memory. How do we write commit messages here?” You can also save memories globally or for one agent only.
 
-- **Choose an extraction model.** Jianmu uses recent measurements to pick the text model it expects to respond fastest among your available providers. You can also pick a model yourself.
+- **Smart saving** is the default. Jianmu favors lower prices for learning, extraction, deduplication and automatic recall at the start of a session. It favors stronger models for consolidation, conflict resolution and deep reflection. If no prices are known, it uses recent speed measurements. Expand **Memory models** under **Conversation memory** to choose a model for each stage, pick one for all stages, or switch to **Automatic (fastest)**. Existing manual choices take priority. Your coding model stays the same.
+- **Learn incrementally.** When enabled, **Learn from conversations** periodically reads desktop sessions quiet for 30 minutes. Assistant-only updates no longer trigger another model call. For new user messages, Jianmu normally sends the previous turn and new content. Changing settings doesn't start a bulk read. Click **Read all pending** to catch up immediately.
 - **Find and organize memories.** Search by meaning across languages, check sources and correct facts. To retire a memory, click **Invalidate** and confirm. Restore it under **Table → Invalidated**. Optionally enable **Learn from conversations** to suggest memories from past sessions and **Tidy up every night** to merge duplicates and archive outdated notes.
 - **Check the evidence.** Use **Recall analyzer** to see which memories matched and **Reflect on memories** to ask a question and review the supporting evidence. Explore connections in the memory graph, knowledge pages and mental models.
 - **Manage content and activity.** Upload and search text, images, audio and video in **Document banks**. The local console has 21 views. Open **Memory tools** to review sessions, entity relationships, background tasks, audit logs and model requests.
 
 Configure a working text model and stay online for the first start. Jianmu prepares the runtime and local models automatically. You don't need to install Node.js, npm, uv or Python yourself. Allow several minutes and several GB of disk space. Follow progress in **Conversation memory**. **Try again** reuses verified components and resumes model downloads. The China mirror switch on the Plugins page puts those mirrors first.
 
-Memory banks are stored locally. Extraction, reflection and knowledge page updates may send relevant content to the selected provider and incur charges.
+Memory banks are stored locally. Recalled context counts towards the chat's input tokens. Learning, extraction, consolidation, reflection and knowledge page updates may send content to your provider and incur charges. Pending tasks can continue after a conversation ends.
 
 ## Build from source
 

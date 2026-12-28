@@ -872,7 +872,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	// and the MCP hub's servers that the Library no longer gives are ended
 	go keepHubPruned(freshCtx)
 	srv := &http.Server{Handler: s.closesWhenHandedOff(s.Front()), ReadHeaderTimeout: 30 * time.Second, IdleTimeout: 5 * time.Minute, ConnState: s.unread.note}
-	stopHindsight := hindsight.Start(ctx, s.hindsightModel, AutoMemory)
+	stopHindsight := hindsight.Start(ctx, s.hindsightModel, AutomaticMemory)
 	defer stopHindsight()
 	// the jianmu serving the gateway, and only it, keeps the saved accounts
 	// signed in, so two never refresh one sign-in at once
@@ -2175,8 +2175,13 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if target, ok := r.Context().Value(memoryInference{}).(string); ok {
-			body = withModel(body, target)
+		if models, ok := r.Context().Value(memoryInference{}).(hindsight.Models); ok {
+			var target string
+			body, target = memoryRequest(models, from, body)
+			if target == "" {
+				writeError(w, from, http.StatusServiceUnavailable, "no model for Pangu Memory")
+				return
+			}
 		}
 		var err error
 		var model string
@@ -7305,6 +7310,14 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 		defer kept()
 	}
 	rd, sse := eventStream(res)
+	if sse && proto == provider.Chat && r.Context().Value(memoryInference{}) != nil && !streamOf(body) {
+		whole, err := memoryChatCompletion(rd, model)
+		if err != nil {
+			return writeError(w, proto, 502, err.Error()), err.Error(), true
+		}
+		rd, sse = bytes.NewReader(whole), false
+		res.Header.Set("Content-Type", "application/json")
+	}
 	client := w
 	if gather != nil {
 		w = gather

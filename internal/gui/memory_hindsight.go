@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/DamonZS/Jianmu/internal/gateway"
 	"github.com/DamonZS/Jianmu/internal/hindsight"
 )
 
@@ -18,8 +19,8 @@ func memoryHindsightRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(rw, struct {
 			hindsight.View
-			Auto string `json:"auto"`
-		}{state, distillAuto()})
+			hindsight.Models
+		}{state, gateway.AutomaticMemory()})
 	}
 	mux.HandleFunc("GET /api/memory/hindsight", view)
 	mux.HandleFunc("POST /api/memory/hindsight", func(rw http.ResponseWriter, r *http.Request) {

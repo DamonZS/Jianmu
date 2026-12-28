@@ -40,6 +40,9 @@ func Dreaming() bool { return dreaming.Load() }
 // SetDream switches the nightly tidy on or off. Switched on, the first is
 // due at the next DreamHour; Tidy now does one at once.
 func SetDream(on bool) (State, error) {
+	if !on && Dreaming() {
+		Stop()
+	}
 	return change(func(s *State) {
 		if on && !s.Dream {
 			s.DreamSince = now().UTC()
@@ -59,12 +62,12 @@ func Dreams(s State, t time.Time) bool {
 	if t.Before(at) {
 		at = at.AddDate(0, 0, -1)
 	}
-	return s.Dreamt.Before(at) && s.DreamSince.Before(at)
+	return s.Dreamt.Before(at) && s.DreamSince.Before(at) && s.DreamTried.Before(at)
 }
 
 // Dream tidies memory now, switched on or not, with the model picked or
 // auto. A request that fails changes nothing; the error is kept and the
-// tidy is tried again on the next tick.
+// tidy is tried again the next night.
 func Dream(ctx context.Context, auto string, complete Complete) ([]memory.Change, error) {
 	if !running.TryLock() {
 		return nil, ErrRunning
@@ -87,13 +90,19 @@ func Dream(ctx context.Context, auto string, complete Complete) ([]memory.Change
 	if model == "" {
 		model = auto
 	}
+	ctx, finish := stoppable(ctx)
+	defer finish()
 	plan, err := ask(ctx, model, st.Effort, complete)
+	if stopped.Load() {
+		return nil, nil
+	}
 	var cs []memory.Change
 	if err == nil {
 		plan.Before = now().Add(-Unreviewed)
 		cs, err = memory.Tidy(plan)
 	}
 	_, serr := change(func(s *State) {
+		s.DreamTried = now().UTC()
 		if err != nil {
 			s.DreamError = err.Error()
 			return

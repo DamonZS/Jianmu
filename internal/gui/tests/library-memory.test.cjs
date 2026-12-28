@@ -99,11 +99,13 @@ function server(lang, state, sent, dist, sem) {
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON();
         sent.push({ path: url.pathname, body });
-        if (url.pathname === "/api/memory/distill/run") Object.assign(dist, { running: false, error: "429: too many requests", last: new Date().toISOString(), left: 0 });
-        else if (url.pathname === "/api/memory/distill/stop") Object.assign(dist, { running: false, last: new Date().toISOString(), added: 0, left: 397, doing: 0, of: 0 });
+        if (url.pathname === "/api/memory/distill/run") {
+          if (dist.left) Object.assign(dist, { running: false, error: "429: too many requests", last: new Date().toISOString(), left: 0 });
+          else Object.assign(dist, { running: true, gets: 0, doing: dist.days === -1 ? 3 : 12, of: dist.days === -1 ? 400 : 40 });
+        } else if (url.pathname === "/api/memory/distill/stop") Object.assign(dist, { running: false, last: new Date().toISOString(), added: 0, left: 397, doing: 0, of: 0 });
         else if ("effort" in body) Object.assign(dist, { effort: body.effort, effortNow: body.effort });
-        else if ("days" in body) Object.assign(dist, { days: body.days === 7 ? 0 : body.days, running: body.days === -1 || body.days > (dist.days || 7), gets: 0, doing: 3, of: 400 });
-        else Object.assign(dist, { on: body.on, model: body.model, running: body.on, gets: 0, error: "", doing: 12, of: 40 });
+        else if ("days" in body) dist.days = body.days === 7 ? 0 : body.days;
+        else Object.assign(dist, { on: body.on, model: body.model });
       } else if (dist.running && dist.of !== 400 && ++dist.gets > 1) {
         // (All's 400 go on until stopped)
         // the run ends: it read three and proposed one
@@ -135,11 +137,11 @@ function server(lang, state, sent, dist, sem) {
 
 const view = "#view-library";
 const words = {
-  en: { tab: "Pangu Memory", review: "To review", rule: "Rule", fact: "Fact", learn: "Learn from conversations", now: "Read now", tidy: "Tidy up every night", sem: "Search by meaning" },
-  zh: { tab: "盘古记忆", review: "待确认", rule: "规则", fact: "事实", learn: "从对话中学习", now: "立即读取", tidy: "每晚整理", sem: "按意思搜索" },
-  "zh-TW": { tab: "盤古記憶", review: "待確認", rule: "規則", fact: "事實", learn: "從對話中學習", now: "立即讀取", tidy: "每晚整理", sem: "依意思搜尋" },
-  ja: { tab: "Pangu Memory", review: "確認待ち", rule: "ルール", fact: "事実", learn: "会話から学ぶ", now: "今すぐ読む", tidy: "毎晩整理する", sem: "意味で検索" },
-  de: { tab: "Pangu Memory", review: "Zu prüfen", rule: "Regel", fact: "Fakt", learn: "Aus Unterhaltungen lernen", now: "Jetzt lesen", tidy: "Jede Nacht aufräumen", sem: "Nach Bedeutung suchen" },
+  en: { tab: "Pangu Memory", review: "To review", rule: "Rule", fact: "Fact", learn: "Learn from conversations", now: "Read all pending", tidy: "Tidy up every night", sem: "Search by meaning" },
+  zh: { tab: "盘古记忆", review: "待确认", rule: "规则", fact: "事实", learn: "从对话中学习", now: "读取全部未读", tidy: "每晚整理", sem: "按意思搜索" },
+  "zh-TW": { tab: "盤古記憶", review: "待確認", rule: "規則", fact: "事實", learn: "從對話中學習", now: "讀取全部未讀", tidy: "每晚整理", sem: "依意思搜尋" },
+  ja: { tab: "Pangu Memory", review: "確認待ち", rule: "ルール", fact: "事実", learn: "会話から学ぶ", now: "未読をすべて読む", tidy: "毎晩整理する", sem: "意味で検索" },
+  de: { tab: "Pangu Memory", review: "Zu prüfen", rule: "Regel", fact: "Fakt", learn: "Aus Unterhaltungen lernen", now: "Alle ungelesenen lesen", tidy: "Jede Nacht aufräumen", sem: "Nach Bedeutung suchen" },
 };
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -314,12 +316,14 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           assert.deepEqual(sent.findLast((x) => x.path === "/api/memory/digest").body, { on: false });
         }
 
-        // conversations read: switched on, it reads at once with the automatic model
         await drow.locator("button.lib-switch").click();
         await page.waitForFunction(() => document.querySelector("#view-library .lib-memdistill button.lib-switch")?.getAttribute("aria-checked") === "true");
         assert.deepEqual(sent.findLast((x) => x.path === "/api/memory/distill").body, { on: true, model: "" });
         assert.match(await drow.locator(".lib-distmodel").textContent(), /Small/);
         assert.equal(await trow.locator(".lib-distmodel").count(), 0, "a model picked on both rows");
+        assert.ok(!sent.some((x) => x.path === "/api/memory/distill/run"));
+        await drow.locator(".lib-distnow").click();
+        await drow.locator(".lib-diststop").waitFor();
         assert.equal(await drow.locator(".lib-distnow").count(), 0, "Read now while reading");
         // how far it has gone, and a way to stop it (RealZeroP27 on X)
         assert.match(await drow.locator(".sub").textContent(), /12\D+40/);
@@ -376,12 +380,15 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
           await page.locator(".proto-menu .pm-item").nth(3).click();
           await page.waitForFunction(() => document.querySelector("#view-library .lib-disteffort")?.textContent.trim() !== "" && !document.querySelector(".proto-menu"));
           assert.deepEqual(sent.findLast((x) => x.path === "/api/memory/distill").body, { on: true, model: "dt/m1", effort: "high" });
-          // how far back: 7 days unless picked; All reads at once
+          // how far back: 7 days unless picked
           await drow.locator(".lib-distrange").click();
           assert.equal(await page.locator(".proto-menu .pm-item").count(), 5);
           await page.locator(".proto-menu .pm-item").nth(4).click();
           assert.deepEqual(sent.findLast((x) => x.path === "/api/memory/distill").body, { on: true, model: "dt/m1", days: -1 });
           await page.waitForFunction((was) => document.querySelector("#view-library .lib-distrange")?.textContent !== was, rangeShown);
+          assert.equal(sent.filter((x) => x.path === "/api/memory/distill/run").length, 1);
+          await drow.locator(".lib-distnow").click();
+          await drow.locator(".lib-diststop").waitFor();
           // stopped: what it left is said, and Read now reads the rest
           assert.match(await drow.locator(".sub").textContent(), /3\D+400/);
           await drow.locator(".lib-diststop").click();

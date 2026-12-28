@@ -79,15 +79,34 @@ func TestDreamTidiesAndUndoes(t *testing.T) {
 	}
 }
 
+func TestDreamStopsBeforeNextScope(t *testing.T) {
+	newSandbox(t)
+	for _, scope := range []string{memory.Global, "project:example.org/demo"} {
+		note(t, "Ship weekly", scope, memory.FromInferred)
+		note(t, "Release each week", scope, memory.FromInferred)
+	}
+	calls := 0
+	changes, err := Dream(t.Context(), "auto/m", func(ctx context.Context, _, _, _, _ string) (string, error) {
+		calls++
+		Stop()
+		return "", ctx.Err()
+	})
+	st, loadErr := Load()
+	if err != nil || loadErr != nil || calls != 1 || len(changes) != 0 || !st.Dreamt.IsZero() || st.DreamError != "" {
+		t.Fatalf("stopped tidy: %d calls, %+v, %v, %v", calls, st, err, loadErr)
+	}
+}
+
 // A request that fails changes nothing and is kept to show; the tidy is
 // due again. With no model there is nothing to ask with, and it says so.
 func TestDreamFailureChangesNothing(t *testing.T) {
-	newSandbox(t)
+	sb := newSandbox(t)
 	a := note(t, "One", memory.Global, memory.FromInferred)
 	note(t, "Two", memory.Global, memory.FromInferred)
 	if _, err := SetDream(true); err != nil {
 		t.Fatal(err)
 	}
+	sb.at = time.Date(2026, 11, 11, 12, 0, 0, 0, time.Local)
 	if _, err := Dream(context.Background(), "", nil); err == nil || !strings.Contains(err.Error(), "no model") {
 		t.Fatalf("no model: %v", err)
 	}
@@ -100,6 +119,9 @@ func TestDreamFailureChangesNothing(t *testing.T) {
 	st, _ := Load()
 	if st.DreamError != "a/m: 429: slow down" || !st.Dreamt.IsZero() || len(st.Changes) != 0 {
 		t.Fatalf("%+v", st)
+	}
+	if Dreams(st, sb.at.Add(time.Hour)) || !Dreams(st, sb.at.AddDate(0, 0, 1)) {
+		t.Fatal("a failed tidy must wait until the next night, not run every hour")
 	}
 }
 

@@ -939,8 +939,19 @@ body.window .lib-list .lib-row { --lib-indent: 38px; }
 .lib-recall-detail .bar { flex-wrap: wrap; }
 .lib-memhindsight .sub { white-space: normal; line-height: 1.45; overflow-wrap: anywhere; }
 .lib-memhindsight .sub.err { color: var(--red); }
+.lib-memhindsight { flex-wrap: wrap; }
 .lib-memhindsight .lib-hsmodel { height: 28px; max-width: min(220px, 100%); color: var(--fg); }
 .lib-memhindsight .lib-hsmodel > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-hsmodelmore { flex: 0 0 100%; min-width: 0; }
+.lib-hsmodelmore > summary { list-style: none; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: 12px; color: var(--fg-2); }
+.lib-hsmodelmore > summary::-webkit-details-marker { display: none; }
+.lib-hsmodelmore > summary::before { content: "▸"; font-size: 10px; color: var(--faint); }
+.lib-hsmodelmore[open] > summary::before { content: "▾"; }
+.lib-hsmodelrows { display: grid; gap: 6px; margin-top: 6px; }
+.lib-hsmodelrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.lib-hsmodelrow > span { flex: 1 1 100px; min-width: 0; font-size: 12px; color: var(--fg-2); overflow-wrap: anywhere; }
+.lib-hsmodelrow .lib-hsphase { height: 26px; max-width: min(220px, 100%); color: var(--fg); }
+.lib-hsmodelrow .lib-hsphase > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-membar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 2px 8px; }
 .lib-membar .lib-memq { flex: 1 1 180px; min-width: 0; max-width: 320px; height: 28px; }
 .lib-membar .lib-menu { height: 28px; max-width: 220px; color: var(--fg); }

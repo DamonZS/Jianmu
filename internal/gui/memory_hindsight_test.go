@@ -36,8 +36,20 @@ func TestHindsightMemorySettings(t *testing.T) {
 			t.Fatalf("saved settings without gateway: %s", got.Body)
 		}
 	}
-	if got := request("POST", `{"on":true,"model":"missing-provider"}`); got.Code == 200 {
-		t.Fatal("accepted an unqualified extraction model")
+	for _, key := range []string{"model", "extractModel", "consolidateModel", "reflectModel"} {
+		if got := request("POST", `{"on":true,"`+key+`":"missing-provider"}`); got.Code == 200 {
+			t.Fatalf("accepted an unqualified %s", key)
+		}
+	}
+	if got := request("POST", `{"on":true,"fastest":true,"extractModel":"local/small","consolidateModel":"local/strong","reflectModel":"local/deep"}`); got.Code != 200 {
+		t.Fatalf("save stage choices: %s", got.Body)
+	}
+	stages := gjson.Parse(request("GET", "").Body.String())
+	if !stages.Get("fastest").Bool() || stages.Get("reflectModel").String() != "local/deep" || !stages.Get("autoExtract").Exists() || !stages.Get("autoConsolidate").Exists() || !stages.Get("autoReflect").Exists() {
+		t.Fatalf("stage choices: %s", stages.Raw)
+	}
+	if view, err := readDistill(); err != nil || view.Auto != "local/small" || view.AutoDream != "local/strong" || view.Model != "" {
+		t.Fatalf("automatic learning and tidy: %+v %v", view, err)
 	}
 	if got := request("POST", `{"on":false}`); gjson.Get(got.Body.String(), "state").String() != "off" {
 		t.Fatalf("off: %s", got.Body)

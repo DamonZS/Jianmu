@@ -138,10 +138,17 @@ type rated struct {
 // model's maker's list price when there is one, so a subscription's or a
 // relay's copy weighs as the model does, else what the provider charges.
 func templateModels() []rated {
-	s := settings.Load()
+	return rateModels(settings.Load(), Served())
+}
+
+func (e Entry) ChatCandidate() bool {
+	return e.Group == "" && !nonChat.MatchString(strings.ToLower(e.Model))
+}
+
+func rateModels(s settings.Settings, entries []Entry) []rated {
 	var out []rated
-	for _, e := range Served() {
-		if e.Group != "" || nonChat.MatchString(strings.ToLower(e.Model)) {
+	for _, e := range entries {
+		if !e.ChatCandidate() {
 			continue
 		}
 		r := rated{e: e}
@@ -156,6 +163,14 @@ func templateModels() []rated {
 		out = append(out, r)
 	}
 	return out
+}
+
+func StrongestModel(s settings.Settings, entries []Entry) string {
+	models := strongest(rateModels(s, entries))
+	if len(models) == 0 {
+		return ""
+	}
+	return models[0].e.ID
 }
 
 // strongest are the models ranked strongest first: a known maker's

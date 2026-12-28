@@ -7,12 +7,15 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/tidwall/gjson"
 
+	"github.com/DamonZS/Jianmu/internal/catalog"
 	"github.com/DamonZS/Jianmu/internal/hindsight"
 	"github.com/DamonZS/Jianmu/internal/memory"
 	"github.com/DamonZS/Jianmu/internal/provider"
@@ -23,6 +26,66 @@ func useHindsight(t *testing.T, call hindsightRequest) {
 	previous := hindsightAccess
 	hindsightAccess = func() hindsightRequest { return call }
 	t.Cleanup(func() { hindsightAccess = previous })
+}
+
+func TestHindsightWholeReplyFromStreamingProvider(t *testing.T) {
+	fresh(t)
+	var calls atomic.Int32
+	serveOn(t, "local", "testkey", []string{"flash"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, sse(`data: {"id":"c","choices":[{"index":0,"delta":{"content":"{\"facts\":"}}]}`,
+			`data: {"id":"c","choices":[{"index":0,"delta":{"content":"[]}"},"finish_reason":"stop"}]}`,
+			`data: {"choices":[],"usage":{"prompt_tokens":37,"completion_tokens":5,"total_tokens":42}}`, "data: [DONE]"))
+	}))
+	handler := New().hindsightModel(hindsight.Config{Model: "local/flash"})
+	request := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"local/flash","messages":[{"role":"user","content":"extract"}],"response_format":{"type":"json_object"}}`))
+	request.RemoteAddr = "127.0.0.1:4444"
+	request.Header.Set("Authorization", "Bearer jianmu-hindsight")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, request)
+	answer := gjson.Parse(rec.Body.String())
+	if calls.Load() != 1 || rec.Code != 200 || rec.Header().Get("Content-Type") != "application/json" || answer.Get("choices.0.message.content").String() != `{"facts":[]}` || answer.Get("usage.completion_tokens").Int() != 5 {
+		t.Fatalf("%d calls; %d %s: %s", calls.Load(), rec.Code, rec.Header().Get("Content-Type"), rec.Body)
+	}
+}
+
+func TestHindsightStreamingErrorsAreNotFacts(t *testing.T) {
+	for _, data := range []string{
+		sse(`data: {"choices":[{"delta":{"content":"partial"}}]}`),
+		sse(`data: {"error":{"message":"busy"}}`, "data: [DONE]"),
+	} {
+		if reply, err := memoryChatCompletion(strings.NewReader(data), "model"); err == nil || reply != nil {
+			t.Fatalf("accepted a broken reply: %s", reply)
+		}
+	}
+}
+
+func TestHindsightExtractionEffort(t *testing.T) {
+	fresh(t)
+	up := thinkVendor(t, provider.Provider{ID: "vendor"}, "small", []string{"low", "high"})
+	handler := New().hindsightModel(hindsight.Config{Model: "vendor/small"})
+	for _, test := range []struct{ extra, effort string }{
+		{`,"jianmu_task":"retain"`, "low"},
+		{`,"jianmu_task":"retain","reasoning_effort":"high"`, "high"},
+		{`,"jianmu_task":"reflect"`, ""},
+		{`,"jianmu_task":"consolidation"`, ""},
+		{"", ""},
+	} {
+		body := `{"model":"stale","messages":[{"role":"user","content":"prompt"}]` + test.extra + `}`
+		request := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
+		request.RemoteAddr = "127.0.0.1:4444"
+		request.Header.Set("Authorization", "Bearer jianmu-hindsight")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, request)
+		got := gjson.Parse(up.last())
+		if rec.Code != 200 || got.Get("jianmu_task").Exists() || got.Get("stream").Type != gjson.False || got.Get("reasoning_effort").String() != test.effort {
+			t.Fatalf("wanted effort %q, sent %s: %d", test.effort, up.last(), rec.Code)
+		}
+	}
+	if up.count() != 5 {
+		t.Fatalf("replayed an extraction: %d calls", up.count())
+	}
 }
 
 func TestHindsightAgentProtocols(t *testing.T) {
@@ -135,7 +198,7 @@ func TestHindsightFastestAndManualExtraction(t *testing.T) {
 		t.Error("recursive Hindsight inference")
 		return nil, errors.New("recursion")
 	})
-	if AutoMemory() == "" {
+	if AutomaticMemory().Fastest == "" {
 		t.Fatal("no cold-start text model")
 	}
 	for _, entry := range provider.Served() {
@@ -144,7 +207,7 @@ func TestHindsightFastestAndManualExtraction(t *testing.T) {
 			noteSpeed(perKey(entry.Provider, entry.Model, provider.Chat)[0], 100, pace, 1000, time.Now())
 		}
 	}
-	if selected := AutoMemory(); selected != "local/fast" {
+	if selected := AutomaticMemory().Fastest; selected != "local/fast" {
 		t.Fatalf("automatic model = %q", selected)
 	}
 	for selected, want := range map[string]string{"": "fast", "local/slow": "slow"} {
@@ -152,7 +215,7 @@ func TestHindsightFastestAndManualExtraction(t *testing.T) {
 		req.RemoteAddr = "127.0.0.1:4444"
 		req.Header.Set("Authorization", "Bearer jianmu-hindsight")
 		rec := httptest.NewRecorder()
-		New().hindsightModel(selected).ServeHTTP(rec, req)
+		New().hindsightModel(hindsight.Config{Model: selected}).ServeHTTP(rec, req)
 		if rec.Code != 200 || <-got != want {
 			t.Fatalf("selected %q: %d %s", selected, rec.Code, rec.Body.String())
 		}
@@ -162,8 +225,96 @@ func TestHindsightFastestAndManualExtraction(t *testing.T) {
 		t.Fatal("test model missing")
 	}
 	restAs(t, failQuota, perKey(entry.Provider, entry.Model, provider.Chat)[0].restID())
-	if selected := AutoMemory(); selected != "local/slow" {
+	if selected := AutomaticMemory().Fastest; selected != "local/slow" {
 		t.Fatalf("spent fastest model still selected: %q", selected)
+	}
+}
+
+func TestHindsightSmartMemoryRoutes(t *testing.T) {
+	fresh(t)
+	forgetSpeeds()
+	t.Cleanup(forgetSpeeds)
+	var calls int
+	var sent gjson.Result
+	serveOn(t, "local", "testkey", []string{"unpriced", "flagship", "mini"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		calls++
+		sent = gjson.ParseBytes(body)
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	}))
+	for model, price := range map[string]catalog.Price{"flagship": {Input: 5, Output: 20}, "mini": {Input: 0.1, Output: 0.4}} {
+		if err := provider.SetModelPrice("local/"+model, &price); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, entry := range provider.Served() {
+		if entry.Group == "" {
+			noteSpeed(perKey(entry.Provider, entry.Model, provider.Chat)[0], 100, map[string]int{"unpriced": 500, "flagship": 100, "mini": 2}[entry.Model], 1000, time.Now())
+		}
+	}
+	fastest := hindsight.Config{Fastest: true}
+	if models := fastest.Models(AutomaticMemory); models.Extract != "local/unpriced" || models.Consolidate != models.Extract || models.Reflect != models.Extract {
+		t.Fatalf("fastest selection: %+v", models)
+	}
+	handler := New().hindsightModel(hindsight.Config{})
+	for _, test := range []struct{ task, message, format, want string }{
+		{"retain", "classify", `{}`, "mini"},
+		{"consolidation", "resolve conflicts", `{"type":"json_object"}`, "flagship"},
+		{"consolidation", "compare", `{"type":"json_schema","json_schema":{"schema":{"title":"_DedupDecision"}}}`, "mini"},
+		{"consolidation", "\n\nSchema:\n{\"title\":\"_DedupDecision\"}\n\ncompare", `{"type":"json_object"}`, "mini"},
+		{"reflect", "reflect", `{}`, "flagship"},
+	} {
+		body := `{"model":"stale","jianmu_task":"` + test.task + `","messages":[{"role":"user","content":` + strconv.Quote(test.message) + `}],"response_format":` + test.format + `}`
+		before := calls
+		request := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
+		request.RemoteAddr = "127.0.0.1:4444"
+		request.Header.Set("Authorization", "Bearer jianmu-hindsight")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, request)
+		if rec.Code != 200 || calls != before+1 || sent.Get("model").String() != test.want || sent.Get("jianmu_task").Exists() {
+			t.Errorf("%s: want one call to %s, got %d calls, %d: %s", test.task, test.want, calls-before, rec.Code, sent.Raw)
+		}
+	}
+	if err := provider.SetModelPrice("local/unpriced", &catalog.Price{}); err != nil {
+		t.Fatal(err)
+	}
+	if models := AutomaticMemory(); models.Extract != "local/unpriced" || models.Reflect != "local/flagship" {
+		t.Fatalf("explicitly free model: %+v", models)
+	}
+	entry, _ := provider.ServedEntryOf("local/unpriced")
+	restAs(t, failQuota, perKey(entry.Provider, entry.Model, provider.Chat)[0].restID())
+	if models := AutomaticMemory(); models.Extract != "local/mini" {
+		t.Fatalf("out of quota: %+v", models)
+	}
+}
+
+func TestHindsightStageOverrides(t *testing.T) {
+	models := hindsight.Config{Model: "local/default", ConsolidateModel: "local/strong", ReflectModel: "local/deep"}.Models(AutomaticMemory)
+	for _, test := range []struct{ task, want string }{
+		{"retain", "local/default"}, {"consolidation", "local/strong"}, {"reflect", "local/deep"},
+	} {
+		body, target := memoryRequest(models, provider.Responses, []byte(`{"model":"stale","input":"question","jianmu_task":"`+test.task+`"}`))
+		if target != test.want || gjson.GetBytes(body, "model").String() != target || gjson.GetBytes(body, "jianmu_task").Exists() {
+			t.Errorf("%s: %s", test.task, body)
+		}
+	}
+}
+
+func TestHindsightSessionRecallAndExplicitReflection(t *testing.T) {
+	models := hindsight.Config{ExtractModel: "local/cheap", ConsolidateModel: "local/strong", ReflectModel: "local/deep"}.Models(AutomaticMemory)
+	const opening = "A developer is starting a coding session in this repository with this goal:\n\n<goal>\n"
+	for _, test := range []struct{ query, want string }{
+		{opening + "fix the layout\n</goal>", "local/cheap"},
+		{"Which decisions led to the new layout?", "local/deep"},
+		{"Explain this example: " + opening, "local/deep"},
+	} {
+		message := "## Current Date and Time\nThe current date and time is 2026-12-28.\n\n" + test.query
+		input := `{"jianmu_task":"reflect","messages":[{"role":"system","content":"instructions"},{"role":"user","content":` + strconv.Quote(message) + `}]}`
+		body, target := memoryRequest(models, provider.Chat, []byte(input))
+		if target != test.want || gjson.GetBytes(body, "messages.1.content").String() != message {
+			t.Errorf("%q routed to %s, want %s", test.query, target, test.want)
+		}
 	}
 }
 

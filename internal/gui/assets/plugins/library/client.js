@@ -1123,6 +1123,7 @@ jianmu.plugin("library", (ctx) => {
   let distPoll = 0;
   let hs = null;
   let hsPoll = 0;
+  let hsModelsOpen = false;
   let sem = null;        // /api/memory/semantic: search by meaning (memembed)
   let cm = null;         // /api/memory/claudemem: claude-mem's memories not here yet (#8642)
   let cmBusy = false;
@@ -1678,11 +1679,16 @@ jianmu.plugin("library", (ctx) => {
   // automatic one or one picked, shared by both rows
   function memModelPick(d) {
     const modelName = (id) => { const m = d.models.find((x) => x.id === id); return m ? (m.name || m.id) : id; };
-    const auto = d.auto ? t("Automatic") + " · " + modelName(d.auto) : t("Automatic");
+    const autoId = d.dream && !d.on ? d.autoDream || d.auto : d.auto;
+    const auto = autoId ? t("Automatic") + " · " + modelName(autoId) : t("Automatic");
     const pick = menuButton(d.model ? modelName(d.model) : auto, "lib-distmodel", () => openProtoMenu(pick, [
-      { v: "", name: t("Automatic"), note: d.auto ? modelName(d.auto) : t("No models"), literalName: true },
+      { v: "", name: t("Automatic"), note: autoId ? modelName(autoId) : t("No models"), literalName: true },
       ...d.models.map((m) => ({ v: m.id, name: m.name || m.id, note: m.providerName || "", literalName: true }))],
     d.model || "", (v) => distChange("memory/distill", { on: d.on, model: v }), "Model", "", "left", false, d.models.length > 8 ? "Search models" : ""));
+    if (!d.model) {
+      const shown = [...new Set([d.auto, d.autoDream].filter(Boolean))].map(modelName);
+      if (shown.length) pick.title = shown.join(" / ");
+    }
     return pick;
   }
   function hindsightRow() {
@@ -1731,28 +1737,71 @@ jianmu.plugin("library", (ctx) => {
     w.append(el("div", "sub" + (err ? " err" : ""), line));
     const acts = el("div", "lib-acts");
     const models = dist?.models || [];
-    const modelName = (id) => { const m = models.find((x) => x.id === id); return m ? (m.name || m.id) : id; };
+    const picked = [h.model, h.extractModel, h.consolidateModel, h.reflectModel].filter(Boolean);
+    const choices = [...models];
+    for (const id of picked) if (!choices.some((m) => m.id === id)) choices.push({ id, name: id });
+    const modelName = (id) => { const m = choices.find((x) => x.id === id); return m ? (m.name || m.id) : id; };
     const auto = t("Automatic (fastest)");
-    const pick = menuButton(h.model ? modelName(h.model) : auto, "lib-hsmodel", () => openProtoMenu(pick, [
-      { v: "", name: auto, note: h.auto ? modelName(h.auto) : t("No models"), literalName: true },
-      ...models.map((m) => ({ v: m.id, name: m.name || m.id, note: m.providerName || "", literalName: true }))],
-    h.model || "", (v) => v !== (h.model || "") && hsChange(h.on, v), "Model", "", "left", false, models.length > 8 ? "Search models" : ""));
-    if (!h.model) pick.title = h.auto ? t("Fastest available model: {model}", { model: modelName(h.auto) }) : t("No models");
+    const smart = t("Smart saving");
+    const FAST = "__fastest";
+    const mode = h.model || (h.fastest ? FAST : "");
+    const pick = menuButton(h.model ? modelName(h.model) : h.fastest ? auto : smart, "lib-hsmodel", () => openProtoMenu(pick, [
+      { v: "", name: smart, note: "", literalName: true },
+      { v: FAST, name: auto, note: h.auto ? modelName(h.auto) : t("No models"), literalName: true },
+      ...choices.map((m) => ({ v: m.id, name: m.name || m.id, note: m.providerName || "", literalName: true }))],
+    mode, (v) => v !== mode && hsChange({ model: v === FAST ? "" : v, fastest: v === FAST }), "Model", "", "left", false, choices.length > 8 ? "Search models" : ""));
+    if (!h.model && h.fastest) pick.title = h.auto ? t("Fastest available model: {model}", { model: modelName(h.auto) }) : t("No models");
+    const phase = (label, key, autoKey) => {
+      const chosen = h[key] || "";
+      const resolved = h.model || (h.fastest ? h.auto : h[autoKey] || h.auto) || "";
+      const shown = chosen ? modelName(chosen) : t("Default") + (resolved ? " · " + modelName(resolved) : "");
+      const b = menuButton(shown, "lib-hsphase", () => openProtoMenu(b, [
+        { v: "", name: t("Default"), note: resolved ? modelName(resolved) : t("No models"), literalName: true },
+        ...choices.map((m) => ({ v: m.id, name: m.name || m.id, note: m.providerName || "", literalName: true }))],
+      chosen, (v) => v !== chosen && hsChange({ [key]: v }), label, "", "left", false, choices.length > 8 ? "Search models" : ""));
+      if (chosen || resolved) b.title = modelName(chosen || resolved);
+      return b;
+    };
+    const more = el("details", "lib-hsmodelmore");
+    more.open = hsModelsOpen;
+    more.append(el("summary", "", t("Memory models")));
+    const plist = el("div", "lib-hsmodelrows");
+    for (const [label, key, autoKey] of [
+      ["Extraction, deduplication and automatic recall", "extractModel", "autoExtract"],
+      ["Consolidation and conflicts", "consolidateModel", "autoConsolidate"],
+      ["Deep reflection", "reflectModel", "autoReflect"],
+    ]) {
+      const pr = el("div", "lib-hsmodelrow");
+      pr.append(el("span", "", t(label)), phase(label, key, autoKey));
+      plist.append(pr);
+    }
+    more.append(plist);
+    more.ontoggle = () => { hsModelsOpen = more.open; };
     if (err && ["node", "uvx", "python", "runtime", "models", "startup", "timeout", "port", "daemon"].includes(h.problem)) {
       acts.append(button(t("Try again"), "action lib-memory-retry", (_, retry) => {
         retry.disabled = true;
-        hsChange(true, h.model || "");
+        hsChange({ on: true });
       }));
     }
     acts.append(button(t("Agents"), "action", () => show("agents")));
     acts.append(pick);
-    acts.append(toggle(h.on, t("Conversation memory"), (on) => hsChange(on, h.model || "")));
-    r.append(glyph(GLYPH.search), w, acts);
+    acts.append(toggle(h.on, t("Conversation memory"), (on) => hsChange({ on })));
+    r.append(glyph(GLYPH.search), w, acts, more);
     return r;
   }
-  async function hsChange(on, model) {
+  function hsPayload(h, patch) {
+    const next = { ...h, ...patch };
+    const body = { on: next.on, model: next.model || "" };
+    if (!body.model && next.fastest) body.fastest = true;
+    if (next.extractModel) body.extractModel = next.extractModel;
+    if (next.consolidateModel) body.consolidateModel = next.consolidateModel;
+    if (next.reflectModel) body.reflectModel = next.reflectModel;
+    return body;
+  }
+  async function hsChange(patch) {
     try {
-      hs = await api("memory/hindsight", { on, model });
+      hs = await api("memory/hindsight", hsPayload(hs, patch));
+      if (dist && !dist.model && (dist.on || dist.dream)) dist = await api("memory/distill").catch(() => dist);
       memRank = null;
       rankSoon();
     } catch (e) {
@@ -1779,19 +1828,19 @@ jianmu.plugin("library", (ctx) => {
     }, 2000);
   }
   // the reasoning level the model reads and tidies at, when its levels
-  // are known: Default sends none (RealZeroP27 on X)
+  // are known: Default uses the lowest supported level
   function memEffortPick(d) {
     if (!d.efforts?.length) return null;
     const shown = d.effort ? d.effortNow || d.effort : "";
     const b = menuButton(shown ? t(shown) : t("Default"), "lib-disteffort", () => openProtoMenu(b,
-      [{ v: "", name: "Default", note: "The model's own" }, ...d.efforts.map((l) => ({ v: l, name: l, note: "" }))],
+      [{ v: "", name: "Default", note: "Lowest supported level" }, ...d.efforts.map((l) => ({ v: l, name: l, note: "" }))],
       shown, (v) => v !== (d.effort || "") && distChange("memory/distill", { on: d.on, model: d.model || "", effort: v }), "Thinking"));
     b.prepend(effortIcon({ options: d.efforts.map((l) => ({ value: l })), value: shown }));
     b.title = t("How hard this model thinks");
     return b;
   }
   // how far back conversations are read: 7 days unless picked, All the
-  // latest 400 (memdistill.Listed); a longer range reads at once
+  // latest 400 (memdistill.Listed)
   const rangeName = (n) => n === -1 ? t("All") : n === 365 ? t("1 year") : t("{n} days", { n });
   function memRangePick(d) {
     const cur = d.days || 7;
@@ -1822,8 +1871,8 @@ jianmu.plugin("library", (ctx) => {
     const acts = el("div", "lib-acts");
     if (d.on) {
       acts.append(memModelPick(d), ...[memEffortPick(d)].filter(Boolean), memRangePick(d));
-      if (!d.running) acts.append(button(t("Read now"), "action lib-distnow", () => distChange("memory/distill/run", {})));
-      else if (d.of > 1) acts.append(button(t("Stop"), "action lib-diststop", () => distChange("memory/distill/stop", {})));
+      if (!d.running) acts.append(button(t("Read all pending"), "action lib-distnow", () => distChange("memory/distill/run", {})));
+      else acts.append(button(t("Stop"), "action lib-diststop", () => distChange("memory/distill/stop", {})));
     }
     acts.append(toggle(d.on, t("Learn from conversations"), (on) => distChange("memory/distill", { on, model: d.model || "" })));
     r.append(glyph(GLYPH.search), w, acts);

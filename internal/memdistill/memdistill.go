@@ -8,15 +8,17 @@
 //
 // It runs when switched on (State.On), on sessions quiet for Quiet, each
 // once for what it held when read: a session that goes on is read again
-// later, whole. The hourly run reads at most PerRun; one the user asked
-// for (ReadAll) reads every one due, and Stop ends it. The model is the one
-// picked, else the caller's automatic choice. The request goes through
-// jianmu's own gateway (Complete), so masking and routing apply as to any
-// agent's request.
+// later, for the user turns after its cursor. The hourly run reads at
+// most PerRun; one the user asked for (ReadAll) reads every one due, and
+// Stop ends it. The model is the one picked, else the caller's automatic
+// choice. The request goes through jianmu's own gateway (Complete), so
+// masking and routing apply as to any agent's request.
 package memdistill
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -84,7 +86,7 @@ type State struct {
 	// conversation listed (Ranges)
 	Days int `json:"days,omitempty"`
 	// Effort is the reasoning level the model is asked at, reading and
-	// tidying, fitted to its own levels as it is sent; "" its default
+	// tidying, fitted to its own levels as it is sent; "" the lowest known
 	Effort string `json:"effort,omitempty"`
 	// Keep saves what is found in use (active) at once, not To review;
 	// still inferred, so the tidy and retention treat it as before (#8712)
@@ -94,7 +96,8 @@ type State struct {
 	Since time.Time `json:"since,omitzero"`
 	// Done is each read session's last turn when it was read, by
 	// agent/id
-	Done map[string]time.Time `json:"done,omitempty"`
+	Done    map[string]time.Time `json:"done,omitempty"`
+	Cursors map[string]Cursor    `json:"cursors,omitempty"`
 	// the last run: when, with which model, how many sessions read, how
 	// many memories proposed, and what stopped it
 	Last      time.Time `json:"last,omitzero"`
@@ -111,6 +114,7 @@ type State struct {
 	// Dream is the nightly tidy switched on (dream.go), DreamSince when
 	Dream      bool      `json:"dream,omitempty"`
 	DreamSince time.Time `json:"dreamSince,omitzero"`
+	DreamTried time.Time `json:"dreamTried,omitzero"`
 	// the last tidy that went through: when, with which model, and what it
 	// changed, undone or not; DreamError is what stopped the last one tried
 	Dreamt     time.Time       `json:"dreamt,omitzero"`
@@ -118,6 +122,11 @@ type State struct {
 	DreamError string          `json:"dreamError,omitempty"`
 	Changes    []memory.Change `json:"changes,omitempty"`
 	Undone     bool            `json:"undone,omitempty"`
+}
+
+type Cursor struct {
+	Turns  int    `json:"turns,omitempty"`
+	Digest string `json:"digest,omitempty"`
 }
 
 // Path is distill.json; a variable for tests.
@@ -156,6 +165,20 @@ func Stop() {
 	if stop != nil {
 		stopped.Store(true)
 		stop()
+	}
+}
+
+func stoppable(ctx context.Context) (context.Context, func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	stopMu.Lock()
+	stop = cancel
+	stopped.Store(false)
+	stopMu.Unlock()
+	return ctx, func() {
+		stopMu.Lock()
+		stop = nil
+		stopMu.Unlock()
+		cancel()
 	}
 }
 
@@ -233,7 +256,7 @@ func since(days int, t time.Time) time.Time {
 // Switched on from off, it looks back the range picked (Back by default)
 // from now; switched off, the run going stops.
 func Set(on bool, model string) (State, error) {
-	if !on {
+	if !on && !Dreaming() {
 		Stop()
 	}
 	return change(func(s *State) {
@@ -293,8 +316,7 @@ func Run(ctx context.Context, auto string, complete Complete) (Result, error) {
 	return runUpTo(ctx, auto, complete, PerRun)
 }
 
-// ReadAll is Run over every session due, for a run the user asked for:
-// switched on, a model or a longer range picked, Read now. Stop ends it.
+// ReadAll is Run over every session due, for a run the user asked for.
 func ReadAll(ctx context.Context, auto string, complete Complete) (Result, error) {
 	return runUpTo(ctx, auto, complete, Listed)
 }
@@ -315,19 +337,10 @@ func runUpTo(ctx context.Context, auto string, complete Complete, limit int) (Re
 	if err != nil || !st.On {
 		return Result{}, err
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	stopMu.Lock()
-	stop = cancel
-	stopped.Store(false)
-	stopMu.Unlock()
-	defer func() {
-		stopMu.Lock()
-		stop = nil
-		stopMu.Unlock()
-		cancel()
-		doing.Store(0)
-		of.Store(0)
-	}()
+	ctx, finish := stoppable(ctx)
+	defer finish()
+	defer doing.Store(0)
+	defer of.Store(0)
 	model := st.Model
 	if model == "" {
 		model = auto
@@ -351,12 +364,19 @@ func runUpTo(ctx context.Context, auto string, complete Complete, limit int) (Re
 		if s.Done == nil {
 			s.Done = map[string]time.Time{}
 		}
+		if s.Cursors == nil {
+			s.Cursors = map[string]Cursor{}
+		}
 		for k, at := range res.done {
 			s.Done[k] = at
+		}
+		for session, cursor := range res.cursors {
+			s.Cursors[session] = cursor
 		}
 		for k, at := range s.Done {
 			if forget(at, s.Since, res.oldest) {
 				delete(s.Done, k)
+				delete(s.Cursors, k)
 			}
 		}
 	})
@@ -365,7 +385,8 @@ func runUpTo(ctx context.Context, auto string, complete Complete, limit int) (Re
 
 type ran struct {
 	Result
-	done map[string]time.Time
+	done    map[string]time.Time
+	cursors map[string]Cursor
 	// oldest is the last turn of the oldest session listed, zero when
 	// none was
 	oldest time.Time
@@ -410,7 +431,7 @@ func due(st State, t time.Time) ([]sessions.Session, time.Time) {
 func key(s sessions.Session) string { return s.Agent + "/" + s.ID }
 
 func run(ctx context.Context, st State, model, effort string, complete Complete, limit int) (ran, error) {
-	r := ran{done: map[string]time.Time{}}
+	r := ran{done: map[string]time.Time{}, cursors: map[string]Cursor{}}
 	ss, oldest := due(st, now())
 	r.oldest = oldest
 	r.left = len(ss)
@@ -430,7 +451,8 @@ func run(ctx context.Context, st State, model, effort string, complete Complete,
 			r.done[key(s)] = s.Last
 			continue
 		}
-		text, turns := transcript(tr)
+		segment, cursor := unreadTurns(tr, st.Cursors[key(s)])
+		text, turns := transcript(segment)
 		if turns < MinTurns {
 			r.done[key(s)] = s.Last
 			continue
@@ -446,9 +468,32 @@ func run(ctx context.Context, st State, model, effort string, complete Complete,
 		}
 		r.Read++
 		r.done[key(s)] = s.Last
-		r.Added += keep(parse(reply), s, proj, said(tr), st.Keep)
+		r.cursors[key(s)] = cursor
+		r.Added += keep(parse(reply), s, proj, said(segment), st.Keep)
 	}
 	return r, nil
+}
+
+func unreadTurns(tr sessions.Transcript, previous Cursor) (sessions.Transcript, Cursor) {
+	var next Cursor
+	digest := sha256.New()
+	start := 0
+	for position, part := range tr.Parts {
+		if part.Kind != "text" || part.Role != "user" {
+			continue
+		}
+		next.Turns++
+		fmt.Fprintf(digest, "%d:%s", len(part.Text), part.Text)
+		if next.Turns == previous.Turns && hex.EncodeToString(digest.Sum(nil)[:16]) == previous.Digest {
+			start = position
+		}
+	}
+	next.Digest = hex.EncodeToString(digest.Sum(nil)[:16])
+	if next == previous {
+		return sessions.Transcript{}, next
+	}
+	tr.Parts = tr.Parts[start:]
+	return tr, next
 }
 
 // transcript is what was said, user and assistant text alone (no tool
@@ -637,9 +682,8 @@ func keep(fs []found, s sessions.Session, proj *memory.Project, their string, ac
 }
 
 // Keep runs Run first after first, then every interval, until ctx ends,
-// and Dream after it when one is due (Dreams); auto gives the automatic
-// model at each run.
-func Keep(ctx context.Context, first, interval time.Duration, auto func() string, complete Complete) {
+// and Dream after it when one is due (Dreams).
+func Keep(ctx context.Context, first, interval time.Duration, auto func() (read, tidy string), complete Complete) {
 	t := time.NewTimer(first)
 	defer t.Stop()
 	for {
@@ -649,11 +693,12 @@ func Keep(ctx context.Context, first, interval time.Duration, auto func() string
 		case <-t.C:
 		}
 		t.Reset(interval)
-		if _, err := Run(ctx, auto(), complete); err != nil && !errors.Is(err, ErrRunning) {
+		read, tidy := auto()
+		if _, err := Run(ctx, read, complete); err != nil && !errors.Is(err, ErrRunning) {
 			log.Println("memory: reading conversations:", err) // and in the Memory tab
 		}
 		if st, err := Load(); err == nil && Dreams(st, now()) {
-			if _, err := Dream(ctx, auto(), complete); err != nil && !errors.Is(err, ErrRunning) {
+			if _, err := Dream(ctx, tidy, complete); err != nil && !errors.Is(err, ErrRunning) {
 				log.Println("memory: tidying:", err)
 			}
 		}

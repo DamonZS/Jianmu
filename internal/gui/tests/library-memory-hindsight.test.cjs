@@ -29,7 +29,11 @@ function distill() {
   };
 }
 function hindsight(extra = {}) {
-  return { on: true, model: "", state: "ready", auto: "dt/small", ...extra };
+  return {
+    on: true, model: "", fastest: false, extractModel: "", consolidateModel: "", reflectModel: "",
+    state: "ready", auto: "dt/small", autoExtract: "dt/small", autoConsolidate: "dt/small", autoReflect: "dt/small",
+    ...extra,
+  };
 }
 
 function server(lang, mem, dist, hs, sent, lib = library, agents = []) {
@@ -53,7 +57,11 @@ function server(lang, mem, dist, hs, sent, lib = library, agents = []) {
         const body = route.request().postDataJSON();
         sent.push({ path: url.pathname, body });
         hs.on = body.on;
-        hs.model = body.model;
+        hs.model = body.model || "";
+        hs.fastest = !!body.fastest;
+        hs.extractModel = body.extractModel || "";
+        hs.consolidateModel = body.consolidateModel || "";
+        hs.reflectModel = body.reflectModel || "";
         hs.state = body.on ? (hs.afterOn || "starting") : "off";
         delete hs.stage;
         delete hs.percent;
@@ -68,7 +76,12 @@ function server(lang, mem, dist, hs, sent, lib = library, agents = []) {
           delete hs.percent;
         }
       }
-      const out = { on: hs.on, model: hs.model, state: hs.state, auto: hs.auto };
+      const out = {
+        on: hs.on, model: hs.model, fastest: !!hs.fastest,
+        extractModel: hs.extractModel || "", consolidateModel: hs.consolidateModel || "", reflectModel: hs.reflectModel || "",
+        state: hs.state, auto: hs.auto,
+        autoExtract: hs.autoExtract || hs.auto, autoConsolidate: hs.autoConsolidate || hs.auto, autoReflect: hs.autoReflect || hs.auto,
+      };
       if (hs.problem) out.problem = hs.problem;
       if (hs.state === "starting" && hs.stage) out.stage = hs.stage;
       if (hs.state === "starting" && typeof hs.percent === "number") out.percent = hs.percent;
@@ -118,6 +131,11 @@ const words = {
     tab: "Pangu Memory",
     name: "Conversation memory",
     auto: "Automatic (fastest)",
+    smart: "Smart saving",
+    models: "Memory models",
+    extract: "Extraction, deduplication and automatic recall",
+    merge: "Consolidation and conflicts",
+    reflect: "Deep reflection",
     off: "The selected model reads conversations to extract memories.",
     starting: "Jianmu is starting conversation memory…",
     ready: "Conversation memory is ready",
@@ -127,6 +145,11 @@ const words = {
     tab: "盘古记忆",
     name: "对话记忆",
     auto: "自动（最快）",
+    smart: "智能省费",
+    models: "记忆模型",
+    extract: "提取、去重与自动召回",
+    merge: "整合与冲突判断",
+    reflect: "深度反思",
     off: "所选模型会读取对话，提取记忆。",
     starting: "建木正在启动对话记忆…",
     ready: "对话记忆已就绪",
@@ -135,6 +158,11 @@ const words = {
     tab: "盤古記憶",
     name: "對話記憶",
     auto: "自動（最快）",
+    smart: "智慧省費",
+    models: "記憶模型",
+    extract: "擷取、去重與自動召回",
+    merge: "整合與衝突判斷",
+    reflect: "深度反思",
     off: "所選模型會讀取對話，擷取記憶。",
     starting: "建木正在啟動對話記憶…",
     ready: "對話記憶已就緒",
@@ -143,6 +171,11 @@ const words = {
     tab: "Pangu Memory",
     name: "会話の記憶",
     auto: "自動（最速）",
+    smart: "スマート節約",
+    models: "メモリモデル",
+    extract: "抽出・重複排除・自動想起",
+    merge: "統合と競合判定",
+    reflect: "深いリフレクション",
     off: "選択したモデルが会話を読み、記憶を抽出します。",
     starting: "建木は会話の記憶を起動しています…",
     ready: "会話の記憶の準備ができました",
@@ -151,6 +184,11 @@ const words = {
     tab: "Pangu Memory",
     name: "Gesprächsgedächtnis",
     auto: "Automatisch (schnellste)",
+    smart: "Intelligentes Sparen",
+    models: "Memory-Modelle",
+    extract: "Extraktion, Deduplizierung und automatischer Abruf",
+    merge: "Zusammenführung und Konflikte",
+    reflect: "Tiefe Reflexion",
     off: "Das gewählte Modell liest Gespräche, um Erinnerungen zu extrahieren.",
     starting: "Jianmu startet das Gesprächsgedächtnis…",
     ready: "Das Gesprächsgedächtnis ist bereit",
@@ -312,6 +350,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const row = page.locator(`${view} .lib-memhindsight`);
         const picker = row.locator(".lib-hsmodel");
         const sw = row.locator("button.lib-switch");
+        const more = row.locator("details.lib-hsmodelmore");
         const fits = async () => {
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "the page scrolls sideways");
           const card = await page.locator(`${view} .lib-memcard`).boundingBox();
@@ -330,17 +369,25 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await sw.getAttribute("aria-label"), w.name);
         assert.equal(await row.locator(".sub").textContent(), w.off);
         assert.equal(await sw.getAttribute("aria-checked"), "false");
-        assert.equal(await picker.textContent(), w.auto);
-        assert.match(await picker.getAttribute("title"), /Small/);
+        assert.equal(await picker.textContent(), w.smart);
         assert.equal(await page.locator(`${view} select`).count(), 0, "a native select");
         assert.equal(await page.locator(`${view} .lib-memdistill button.lib-switch`).getAttribute("aria-checked"), "false");
         assert.equal(await page.locator(`${view} .lib-memdistill .lib-distmodel`).count(), 0);
+        assert.equal(await more.locator("summary").textContent(), w.models);
+        await more.locator("summary").click();
+        const phases = more.locator(".lib-hsmodelrow");
+        assert.equal(await phases.count(), 3);
+        for (const [i, label] of [w.extract, w.merge, w.reflect].entries()) {
+          assert.equal(await phases.nth(i).locator(":scope > span").textContent(), label);
+          assert.match(await phases.nth(i).locator(".lib-hsphase").textContent(), /Small/);
+        }
         await fits();
 
         await picker.click();
-        assert.equal(await page.locator(".proto-menu .pm-item").count(), 3);
-        assert.match(await page.locator(".proto-menu .pm-item").first().textContent(), new RegExp(w.auto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-        assert.match(await page.locator(".proto-menu .pm-item").first().textContent(), /Small/);
+        assert.equal(await page.locator(".proto-menu .pm-item").count(), 4);
+        assert.equal(await page.locator(".proto-menu .pm-item").first().locator(".pm-name").textContent(), w.smart);
+        assert.match(await page.locator(".proto-menu .pm-item").nth(1).textContent(), new RegExp(w.auto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+        assert.match(await page.locator(".proto-menu .pm-item").nth(1).textContent(), /Small/);
         await page.locator(".proto-menu .pm-item", { hasText: "Model One" }).click();
         await page.waitForFunction(() => /Model One/.test(document.querySelector("#view-library .lib-memhindsight .lib-hsmodel")?.textContent || ""));
         assert.deepEqual(sent.at(-1), { path: "/api/memory/hindsight", body: { on: false, model: "dt/m1" } });
@@ -369,10 +416,9 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
 
         await picker.click();
         await page.locator(".proto-menu .pm-item").first().click();
-        await page.waitForFunction((label) => document.querySelector("#view-library .lib-memhindsight .lib-hsmodel")?.textContent === label, w.auto);
+        await page.waitForFunction((label) => document.querySelector("#view-library .lib-memhindsight .lib-hsmodel")?.textContent === label, w.smart);
         assert.deepEqual(sent.at(-1), { path: "/api/memory/hindsight", body: { on: true, model: "" } });
-        assert.equal(await picker.textContent(), w.auto);
-        assert.match(await picker.getAttribute("title"), /Small/);
+        assert.equal(await picker.textContent(), w.smart);
 
         await sw.click();
         await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight button.lib-switch")?.getAttribute("aria-checked") === "false");
@@ -383,6 +429,101 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       });
     }
     assert.deepEqual(errors, []);
+  });
+
+  test(engine + ": memory model picks follow defaults and survive mode changes, switches and retries", async (t) => {
+    assert(["chromium", "webkit"].includes(engine), "BROWSER must be chromium or webkit");
+    const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+    const errors = [];
+    t.after(async () => {
+      if (errors.length) console.log(errors);
+      await browser.close();
+    });
+    const ctx = await browser.newContext({ viewport: { width: 420, height: 860 }, reducedMotion: "reduce" });
+    await ctx.addInitScript(() => { try { localStorage.setItem("jianmu.libTab", "memory"); } catch {} });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(5000);
+    page.setDefaultNavigationTimeout(60000);
+    page.on("pageerror", (e) => errors.push(e.message));
+    const sent = [];
+    const mem = memories();
+    const dist = distill();
+    const hs = hindsight({ autoConsolidate: "dt/m1", autoReflect: "dt/m1" });
+    await page.route("**/*", server("en", mem, dist, hs, sent));
+    const row = page.locator(`${view} .lib-memhindsight`);
+    const picker = row.locator(".lib-hsmodel");
+    const phase = (i) => row.locator(".lib-hsmodelrow").nth(i).locator(".lib-hsphase");
+    const last = () => sent.findLast((x) => x.path === "/api/memory/hindsight")?.body;
+    await page.goto("http://jianmu.test/");
+    await page.locator('button[data-view="library"]').click();
+    await row.waitFor();
+    await row.locator("details.lib-hsmodelmore > summary").click();
+
+    assert.equal(await picker.textContent(), "Smart saving");
+    assert.equal(await phase(0).textContent(), "Default · Small");
+    assert.equal(await phase(1).textContent(), "Default · Model One");
+    assert.equal(await phase(2).textContent(), "Default · Model One");
+
+    await phase(0).click();
+    assert.equal(await page.locator(".proto-menu .pm-item").count(), 3);
+    assert.match(await page.locator(".proto-menu .pm-item").first().textContent(), /Default/);
+    assert.match(await page.locator(".proto-menu .pm-item").first().textContent(), /Small/);
+    await page.locator(".proto-menu .pm-item", { hasText: "Model One" }).click();
+    await page.waitForFunction(() => /Model One/.test(document.querySelector("#view-library .lib-memhindsight .lib-hsmodelrow .lib-hsphase")?.textContent || ""));
+    assert.deepEqual(last(), { on: true, model: "", extractModel: "dt/m1" });
+
+    await phase(1).click();
+    await page.locator(".proto-menu .pm-item", { hasText: "Small" }).click();
+    await page.waitForFunction(() => /Small/.test(document.querySelectorAll("#view-library .lib-memhindsight .lib-hsphase")[1]?.textContent || ""));
+    assert.deepEqual(last(), { on: true, model: "", extractModel: "dt/m1", consolidateModel: "dt/small" });
+
+    await picker.click();
+    await page.locator(".proto-menu .pm-item", { hasText: "Automatic (fastest)" }).click();
+    await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight .lib-hsmodel")?.textContent === "Automatic (fastest)");
+    assert.deepEqual(last(), { on: true, model: "", fastest: true, extractModel: "dt/m1", consolidateModel: "dt/small" });
+    assert.match(await picker.getAttribute("title"), /Small/);
+    assert.equal(await phase(2).textContent(), "Default · Small", "the default stage follows the fastest mode");
+
+    await row.locator("button.lib-switch").click();
+    await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight button.lib-switch")?.getAttribute("aria-checked") === "false");
+    assert.deepEqual(last(), { on: false, model: "", fastest: true, extractModel: "dt/m1", consolidateModel: "dt/small" });
+
+    await row.locator("button.lib-switch").click();
+    await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight button.lib-switch")?.getAttribute("aria-checked") === "true");
+    assert.deepEqual(last(), { on: true, model: "", fastest: true, extractModel: "dt/m1", consolidateModel: "dt/small" });
+    await row.locator(".sub", { hasText: "Conversation memory is ready" }).waitFor({ timeout: 8000 });
+
+    await picker.click();
+    await page.locator(".proto-menu .pm-item").first().click();
+    await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight .lib-hsmodel")?.textContent === "Smart saving");
+    assert.deepEqual(last(), { on: true, model: "", extractModel: "dt/m1", consolidateModel: "dt/small" });
+    assert.equal("fastest" in last(), false, "switching back to the default clears the fastest flag");
+    assert.equal(await phase(2).textContent(), "Default · Model One", "the default stage returns to its smart candidate");
+
+    await phase(0).click();
+    await page.locator(".proto-menu .pm-item").first().click();
+    await page.waitForFunction(() => /^Default/.test(document.querySelector("#view-library .lib-memhindsight .lib-hsmodelrow .lib-hsphase")?.textContent || ""));
+    assert.deepEqual(last(), { on: true, model: "", consolidateModel: "dt/small" });
+
+    hs.state = "degraded";
+    hs.problem = "node";
+    hs.gets = 0;
+    await page.reload();
+    await page.locator('button[data-view="library"]').click();
+    await row.waitFor();
+    const retry = row.locator(".lib-memory-retry");
+    await retry.waitFor();
+    await retry.click();
+    await row.locator(".sub", { hasText: "Conversation memory is ready" }).waitFor({ timeout: 8000 });
+    assert.deepEqual(last(), { on: true, model: "", consolidateModel: "dt/small" });
+
+    await row.locator("details.lib-hsmodelmore > summary").click();
+    await phase(1).click();
+    await page.locator(".proto-menu .pm-item").first().click();
+    await page.waitForFunction(() => document.querySelectorAll("#view-library .lib-memhindsight .lib-hsphase")[1]?.textContent === "Default · Model One");
+    assert.deepEqual(last(), { on: true, model: "" }, "no overrides sends the legacy body");
+    assert.deepEqual(errors, []);
+    await ctx.close();
   });
 
   test(engine + ": Pangu Memory is on by default and an off choice survives reload", async (t) => {
