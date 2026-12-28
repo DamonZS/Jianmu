@@ -14,6 +14,7 @@ import (
 	"github.com/tidwall/gjson"
 
 	"github.com/DamonZS/Jianmu/internal/hindsight"
+	"github.com/DamonZS/Jianmu/internal/lazyre"
 	"github.com/DamonZS/Jianmu/internal/provider"
 	"github.com/DamonZS/Jianmu/internal/routes"
 	"github.com/DamonZS/Jianmu/internal/settings"
@@ -91,32 +92,70 @@ func AutomaticMemory() hindsight.Models {
 
 type memoryInference struct{}
 
-func MemoryInference(ctx context.Context, model string) context.Context {
-	return context.WithValue(ctx, memoryInference{}, hindsight.Models{Extract: model})
+type memoryRun struct {
+	models     hindsight.Models
+	smartMerge bool
+	kind       string
+	cacheKey   string
 }
 
-func memoryRequest(models hindsight.Models, from provider.Protocol, body []byte) ([]byte, string) {
+func MemoryInference(ctx context.Context, model string, tidy bool) context.Context {
+	kind := "pangu_learn"
+	if tidy {
+		kind = "pangu_tidy"
+	}
+	return context.WithValue(ctx, memoryInference{}, &memoryRun{models: hindsight.Models{Extract: model}, kind: kind})
+}
+
+func (run *memoryRun) request(from provider.Protocol, body []byte) ([]byte, string) {
+	models := run.models
 	task := gjson.GetBytes(body, "jianmu_task").String()
 	model := models.Extract
-	light := task == "retain"
+	light := false
 	switch task {
+	case "retain":
+		run.kind, light = "pangu_retain", true
 	case "consolidation":
-		light = memoryDedup(body)
-		if !light {
+		run.kind = "pangu_consolidate"
+		if memoryDedup(body) {
+			run.kind, light = "pangu_dedup", true
+		} else if run.smartMerge && simpleConsolidation(body) {
+			light = true
+		} else {
 			model = models.Consolidate
 		}
+	case "page":
+		run.kind, model = "pangu_page", models.Consolidate
 	case "reflect":
-		_, query, _ := strings.Cut(gjson.GetBytes(body, "messages.1.content").String(), "\n\n")
-		light = strings.HasPrefix(query, "A developer is starting a coding session in this repository with this goal:\n\n<goal>\n")
-		if !light {
-			model = models.Reflect
-		}
+		run.kind, model = "pangu_reflect", models.Reflect
+	}
+	prefix := gjson.GetBytes(body, "system").String()
+	if from == provider.Responses {
+		prefix = gjson.GetBytes(body, "instructions").String()
+	} else if from == provider.Chat && gjson.GetBytes(body, "messages.0.role").String() == "system" {
+		prefix = gjson.GetBytes(body, "messages.0.content").String()
+	}
+	if run.kind != "" && prefix != "" {
+		run.cacheKey = hindsightID(run.kind + "\x00" + prefix)
 	}
 	body = withoutFields(body, "jianmu_task")
 	if from == provider.Chat {
 		body = memoryChatRequest(body, model, light)
 	}
 	return withModel(body, model), model
+}
+
+var changedFact = lazyre.New(`(?i)\b(not|no|never|instead|replace[ds]?|formerly|revert\w*|changed?|correction|deprecated|supersede[ds]?|conflict\w*|nicht|kein|statt)\b|改[为為]|不再|不要|取消|废弃|禁[止用]|更正|取代|而非|[冲衝]突|矛盾|撤销|廃止|変更`)
+
+func simpleConsolidation(body []byte) bool {
+	input := gjson.GetBytes(body, "messages.1.content").String()
+	_, data, ok := strings.Cut(input, "## INPUT\n\n### New facts\n\n")
+	if !ok || strings.Contains(input, "## CAPACITY CONSTRAINT") {
+		return false
+	}
+	facts, existing, ok := strings.Cut(data, "\n\n### Existing observations\n\n")
+	existing = strings.TrimSuffix(strings.TrimSpace(existing), "\n\nReturn valid json only.")
+	return ok && existing == "[]" && strings.HasPrefix(facts, "[F1] ") && !strings.Contains(facts, "\n") && !changedFact.MatchString(facts)
 }
 
 func memoryDedup(body []byte) bool {
@@ -167,11 +206,21 @@ func memoryChatCompletion(reader io.Reader, model string) ([]byte, error) {
 func (s *Server) hindsightModel(cfg hindsight.Config) http.Handler {
 	gateway := s.Handler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || (r.URL.Path != "/v1/chat/completions" && r.URL.Path != "/v1/responses") || callerKey(r) != TokenFor("hindsight") || fromBrowser(r) {
+		if r.Method != http.MethodPost || callerKey(r) != TokenFor("hindsight") || fromBrowser(r) {
 			http.NotFound(w, r)
 			return
 		}
-		ctx := context.WithValue(r.Context(), memoryInference{}, cfg.Models(AutomaticMemory))
+		switch r.URL.Path {
+		case "/v1/decisions":
+			memoryDecision(w, r)
+			return
+		case "/v1/chat/completions", "/v1/responses":
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		run := &memoryRun{models: cfg.Models(AutomaticMemory), smartMerge: cfg.Model == "" && cfg.ConsolidateModel == "" && !cfg.Fastest}
+		ctx := context.WithValue(r.Context(), memoryInference{}, run)
 		gateway.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

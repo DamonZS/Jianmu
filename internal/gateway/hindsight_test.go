@@ -294,24 +294,26 @@ func TestHindsightStageOverrides(t *testing.T) {
 	for _, test := range []struct{ task, want string }{
 		{"retain", "local/default"}, {"consolidation", "local/strong"}, {"reflect", "local/deep"},
 	} {
-		body, target := memoryRequest(models, provider.Responses, []byte(`{"model":"stale","input":"question","jianmu_task":"`+test.task+`"}`))
+		run := memoryRun{models: models}
+		body, target := run.request(provider.Responses, []byte(`{"model":"stale","input":"question","jianmu_task":"`+test.task+`"}`))
 		if target != test.want || gjson.GetBytes(body, "model").String() != target || gjson.GetBytes(body, "jianmu_task").Exists() {
 			t.Errorf("%s: %s", test.task, body)
 		}
 	}
 }
 
-func TestHindsightSessionRecallAndExplicitReflection(t *testing.T) {
+func TestHindsightReflectionHonorsModelRegardlessOfPrompt(t *testing.T) {
 	models := hindsight.Config{ExtractModel: "local/cheap", ConsolidateModel: "local/strong", ReflectModel: "local/deep"}.Models(AutomaticMemory)
 	const opening = "A developer is starting a coding session in this repository with this goal:\n\n<goal>\n"
 	for _, test := range []struct{ query, want string }{
-		{opening + "fix the layout\n</goal>", "local/cheap"},
+		{opening + "fix the layout\n</goal>", "local/deep"},
 		{"Which decisions led to the new layout?", "local/deep"},
 		{"Explain this example: " + opening, "local/deep"},
 	} {
 		message := "## Current Date and Time\nThe current date and time is 2026-12-28.\n\n" + test.query
 		input := `{"jianmu_task":"reflect","messages":[{"role":"system","content":"instructions"},{"role":"user","content":` + strconv.Quote(message) + `}]}`
-		body, target := memoryRequest(models, provider.Chat, []byte(input))
+		run := memoryRun{models: models}
+		body, target := run.request(provider.Chat, []byte(input))
 		if target != test.want || gjson.GetBytes(body, "messages.1.content").String() != message {
 			t.Errorf("%q routed to %s, want %s", test.query, target, test.want)
 		}

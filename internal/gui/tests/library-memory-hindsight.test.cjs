@@ -35,6 +35,21 @@ function hindsight(extra = {}) {
     ...extra,
   };
 }
+function memoryUsage() {
+  return {
+    calls: 28, input: 18000, output: 2600, cache_read: 6000, cache_write: 2000, cache_unknown: 1000, cache_unknown_calls: 2, cost: 0.125, unpriced: 3,
+    rows: [
+      { agent: "hindsight", model: "dt/m1", kind: "pangu_retain", calls: 8, input: 7000, output: 900, cache_read: 3000, cache_write: 1000, cost: 0.06, unpriced: 0 },
+      { agent: "hindsight", model: "dt/m1", kind: "pangu_dedup", calls: 3, input: 2000, output: 300, cache_read: 1000, cache_write: 500, cost: 0.025, unpriced: 0 },
+      { agent: "hindsight", model: "dt/m1", kind: "pangu_consolidate", calls: 4, input: 3000, output: 500, cache_read: 1500, cache_write: 500, cost: 0.02, unpriced: 0 },
+      { agent: "hindsight", model: "dt/m1", kind: "pangu_reflect", calls: 2, input: 1500, output: 300, cache_read: 500, cache_write: 0, cost: 0.01, unpriced: 0 },
+      { agent: "hindsight", model: "dt/m1", kind: "pangu_page", calls: 3, input: 2000, output: 300, cache_read: 0, cache_write: 0, cost: 0.007, unpriced: 0 },
+      { agent: "memory", model: "dt/small", kind: "pangu_learn", calls: 2, input: 1000, output: 100, cache_unknown: 1000, cache_unknown_calls: 2, cost: 0, unpriced: 1 },
+      { agent: "memory", model: "dt/small", kind: "pangu_tidy", calls: 1, input: 500, output: 50, cost: 0.003, unpriced: 0 },
+      { agent: "memory", model: "dt/small", calls: 5, input: 1000, output: 150, cost: 0, unpriced: 2 },
+    ],
+  };
+}
 
 function server(lang, mem, dist, hs, sent, lib = library, agents = []) {
   return async (route) => {
@@ -51,6 +66,11 @@ function server(lang, mem, dist, hs, sent, lib = library, agents = []) {
       else if (body.agents) lib.servers[0].agents = body.agents;
       else lib.servers[0].hidden = !body.on;
       return route.fulfill({ json: lib });
+    }
+    if (url.pathname === "/api/memory/hindsight" && url.searchParams.get("usage") === "today") {
+      sent.push({ path: url.pathname + url.search });
+      if (hs.usageError) return route.fulfill({ status: 500, json: { error: hs.usageError } });
+      return route.fulfill({ json: hs.usage || memoryUsage() });
     }
     if (url.pathname === "/api/memory/hindsight") {
       if (route.request().method() === "POST") {
@@ -133,9 +153,12 @@ const words = {
     auto: "Automatic (fastest)",
     smart: "Smart saving",
     models: "Memory models",
-    extract: "Extraction, deduplication and automatic recall",
+    extract: "Extraction, deduplication and light consolidation",
     merge: "Consolidation and conflicts",
     reflect: "Deep reflection",
+    usage: "Today's memory usage",
+    recall: "Local recall",
+    autoReflect: "Auto reflection",
     off: "The selected model reads conversations to extract memories.",
     starting: "Jianmu is starting conversation memory…",
     ready: "Conversation memory is ready",
@@ -147,9 +170,12 @@ const words = {
     auto: "自动（最快）",
     smart: "智能省费",
     models: "记忆模型",
-    extract: "提取、去重与自动召回",
+    extract: "提取、去重与轻量整合",
     merge: "整合与冲突判断",
     reflect: "深度反思",
+    usage: "今日记忆用量",
+    recall: "本地召回",
+    autoReflect: "自动反思",
     off: "所选模型会读取对话，提取记忆。",
     starting: "建木正在启动对话记忆…",
     ready: "对话记忆已就绪",
@@ -160,9 +186,12 @@ const words = {
     auto: "自動（最快）",
     smart: "智慧省費",
     models: "記憶模型",
-    extract: "擷取、去重與自動召回",
+    extract: "擷取、去重與輕量整合",
     merge: "整合與衝突判斷",
     reflect: "深度反思",
+    usage: "今日記憶用量",
+    recall: "本機召回",
+    autoReflect: "自動反思",
     off: "所選模型會讀取對話，擷取記憶。",
     starting: "建木正在啟動對話記憶…",
     ready: "對話記憶已就緒",
@@ -173,9 +202,12 @@ const words = {
     auto: "自動（最速）",
     smart: "スマート節約",
     models: "メモリモデル",
-    extract: "抽出・重複排除・自動想起",
+    extract: "抽出・重複排除・軽量統合",
     merge: "統合と競合判定",
     reflect: "深いリフレクション",
+    usage: "今日のメモリ使用量",
+    recall: "ローカル想起",
+    autoReflect: "自動リフレクション",
     off: "選択したモデルが会話を読み、記憶を抽出します。",
     starting: "建木は会話の記憶を起動しています…",
     ready: "会話の記憶の準備ができました",
@@ -186,9 +218,12 @@ const words = {
     auto: "Automatisch (schnellste)",
     smart: "Intelligentes Sparen",
     models: "Memory-Modelle",
-    extract: "Extraktion, Deduplizierung und automatischer Abruf",
+    extract: "Extraktion, Deduplizierung und leichte Zusammenführung",
     merge: "Zusammenführung und Konflikte",
     reflect: "Tiefe Reflexion",
+    usage: "Heutige Speichernutzung",
+    recall: "Lokaler Abruf",
+    autoReflect: "Automatische Reflexion",
     off: "Das gewählte Modell liest Gespräche, um Erinnerungen zu extrahieren.",
     starting: "Jianmu startet das Gesprächsgedächtnis…",
     ready: "Das Gesprächsgedächtnis ist bereit",
@@ -354,7 +389,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const fits = async () => {
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "the page scrolls sideways");
           const card = await page.locator(`${view} .lib-memcard`).boundingBox();
-          for (const b of await row.locator(":scope > *, .lib-acts > *").all()) {
+          for (const b of await row.locator(":scope > *, .lib-acts > *, .lib-hshead > *, .lib-hsmode").all()) {
             const r = await b.boundingBox();
             if (r) assert.ok(r.x + r.width <= card.x + card.width + 1, "the row is cut off");
           }
@@ -366,6 +401,10 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await tabs.nth(1).getAttribute("data-seg"), "memory");
         assert.equal((await page.locator(`${view} .lib-tabs .opt.on`).textContent()).trim(), w.tab);
         assert.equal(await row.locator(".name").textContent(), w.name);
+        assert.equal(await row.locator(".lib-hsver").textContent(), "2.0");
+        assert.equal(await row.locator(".lib-hsusage").textContent(), w.usage);
+        assert.deepEqual(await row.locator(".lib-hsmode").allTextContents(), [w.recall, w.autoReflect]);
+        assert.equal(await row.locator(".lib-hsmode.on").count(), 0, "items off with conversation memory");
         assert.equal(await sw.getAttribute("aria-label"), w.name);
         assert.equal(await row.locator(".sub").textContent(), w.off);
         assert.equal(await sw.getAttribute("aria-checked"), "false");
@@ -398,6 +437,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await row.locator(".sub", { hasText: w.starting }).waitFor();
         await row.locator(".sub", { hasText: w.ready }).waitFor({ timeout: 8000 });
         assert.equal(await row.locator(".sub.err").count(), 0, "a healthy row is not an error");
+        assert.equal(await row.locator(".lib-hsmode.on").count(), 2, "local recall and auto reflection are on");
         await fits();
 
         const search = page.locator(`${view} input.lib-memq`);
@@ -423,6 +463,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         await sw.click();
         await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight button.lib-switch")?.getAttribute("aria-checked") === "false");
         assert.deepEqual(sent.at(-1), { path: "/api/memory/hindsight", body: { on: false, model: "" } });
+        assert.equal(await row.locator(".lib-hsmode.on").count(), 0, "local recall and auto reflection turn off");
         assert.equal(await row.locator(".sub").textContent(), w.off);
         assert.equal(sent.filter((x) => x.path === "/api/memory/distill").length, 0, "distill was changed");
         await ctx.close();
@@ -723,6 +764,97 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(saved.body.text, "Use pnpm in this repo");
       assert.equal(saved.body.id, "m1");
       await ctx.close();
+    }
+    assert.deepEqual(errors, []);
+  });
+
+  test(engine + ": Pangu Memory 2.0 loads today's usage on demand with model, purpose and unpriced details", async (t) => {
+    assert(["chromium", "webkit"].includes(engine), "BROWSER must be chromium or webkit");
+    const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+    const errors = [];
+    t.after(async () => {
+      if (errors.length) console.log(errors);
+      await browser.close();
+    });
+    for (const lang of Object.keys(words)) {
+      await t.test(lang, async () => {
+        const w = words[lang];
+        const ctx = await browser.newContext({ viewport: { width: 420, height: 860 }, reducedMotion: "reduce" });
+        await ctx.addInitScript(() => { try { localStorage.setItem("jianmu.libTab", "memory"); } catch {} });
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(5000);
+        page.setDefaultNavigationTimeout(60000);
+        page.on("pageerror", (e) => errors.push(e.message));
+        const sent = [];
+        const hs = hindsight({ usage: memoryUsage() });
+        await page.route("**/*", server(lang, memories(), distill(), hs, sent));
+        await page.goto("http://jianmu.test/");
+        await page.locator('button[data-view="library"]').click();
+        const row = page.locator(`${view} .lib-memhindsight`);
+        await row.waitFor();
+        const tr = (key, vars = {}) => page.evaluate(([l, k, v]) => ((l !== "en" && I18N[l]?.[k]) || k).replace(/\{(\w+)\}/g, (_, n) => v[n]), [lang, key, vars]);
+        assert.equal(await row.locator(".lib-hsver").textContent(), "2.0");
+        assert.equal(await row.locator(".lib-hsusage").textContent(), w.usage);
+        assert.deepEqual(await row.locator(".lib-hsmode").allTextContents(), [w.recall, w.autoReflect]);
+        assert.equal(await row.locator(".lib-hsmode.on").count(), 2);
+        assert.equal(sent.filter((x) => x.path === "/api/memory/hindsight?usage=today").length, 0, "usage was read before opening");
+
+        await row.locator(".lib-hsusage").click();
+        const modal = page.locator("#modal .lib-memusage");
+        await modal.waitFor();
+        await modal.locator(".lib-mu-total").waitFor();
+        assert.equal(sent.filter((x) => x.path === "/api/memory/hindsight?usage=today").length, 1);
+        assert.equal(await modal.locator(".ehead b").textContent(), w.usage);
+        const total = (metric) => modal.locator(`.lib-mu-metric[data-metric="${metric}"] .v`);
+        assert.equal(await total("calls").textContent(), "28");
+        assert.equal(await total("input").textContent(), "18.0K");
+        assert.equal(await total("output").textContent(), "2.6K");
+        assert.equal(await total("hit").textContent(), "24%");
+        assert.equal(await total("cost").textContent(), "$0.125+");
+        assert.equal(await modal.locator(".lib-mu-body > .lib-mu-warn").textContent(), await tr("{n} calls had no known price and are not counted", { n: 3 }));
+
+        const rows = modal.locator(".lib-mu-row");
+        assert.equal(await rows.count(), 8);
+        assert.deepEqual(await modal.locator(".lib-mu-kind").allTextContents(), [
+          await tr("Memory extraction"),
+          await tr("Deduplicate memories"),
+          await tr("Consolidate memories"),
+          await tr("Deep reflection"),
+          await tr("Update knowledge pages"),
+          await tr("Learn from conversations"),
+          await tr("Tidy memories"),
+          await tr("Other memory calls"),
+        ]);
+        assert.deepEqual(await modal.locator(".lib-mu-src").allTextContents(), [
+          await tr("Pangu Memory"), await tr("Pangu Memory"), await tr("Pangu Memory"), await tr("Pangu Memory"), await tr("Pangu Memory"),
+          await tr("Jianmu memory"), await tr("Jianmu memory"), await tr("Jianmu memory"),
+        ]);
+        const first = rows.first();
+        assert.equal(await first.locator(".lib-mu-model").textContent(), "dt/m1");
+        assert.equal(await first.locator('.lib-mu-val[data-metric="calls"] b').textContent(), "8");
+        assert.equal(await first.locator('.lib-mu-val[data-metric="input"] b').textContent(), "7.0K");
+        assert.equal(await first.locator('.lib-mu-val[data-metric="output"] b').textContent(), "900");
+        assert.equal(await first.locator('.lib-mu-val[data-metric="hit"] b').textContent(), "27%");
+        assert.equal(await first.locator('.lib-mu-val[data-metric="cost"] b').textContent(), "$0.060");
+        const unpricedOne = rows.nth(5);
+        assert.equal(await unpricedOne.locator('.lib-mu-val[data-metric="hit"] b').textContent(), "—");
+        assert.equal(await unpricedOne.locator('.lib-mu-val[data-metric="cost"] b').textContent(), "—");
+        assert.equal(await unpricedOne.locator(".lib-mu-warn").textContent(), await tr("{n} call had no known price and is not counted", { n: 1 }));
+        const unpricedTwo = rows.nth(7);
+        assert.equal(await unpricedTwo.locator('.lib-mu-val[data-metric="cost"] b').textContent(), "—");
+        assert.equal(await unpricedTwo.locator(".lib-mu-warn").textContent(), await tr("{n} calls had no known price and are not counted", { n: 2 }));
+
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "the page scrolls sideways");
+        const box = await modal.boundingBox();
+        for (const item of await modal.locator(".lib-mu-metric, .lib-mu-row").all()) {
+          const r = await item.boundingBox();
+          if (r) assert.ok(r.x + r.width <= box.x + box.width + 1, "a usage cell is cut off");
+        }
+        assert.equal(await modal.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true, "the usage editor scrolls sideways");
+        await modal.locator(".bar button").click();
+        await modal.waitFor({ state: "detached" });
+        await ctx.close();
+      });
     }
     assert.deepEqual(errors, []);
   });

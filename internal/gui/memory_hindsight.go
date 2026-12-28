@@ -22,7 +22,13 @@ func memoryHindsightRoutes(mux *http.ServeMux) {
 			hindsight.Models
 		}{state, gateway.AutomaticMemory()})
 	}
-	mux.HandleFunc("GET /api/memory/hindsight", view)
+	mux.HandleFunc("GET /api/memory/hindsight", func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("usage") == "today" {
+			writeJSON(rw, memoryUsageToday())
+			return
+		}
+		view(rw, r)
+	})
 	mux.HandleFunc("POST /api/memory/hindsight", func(rw http.ResponseWriter, r *http.Request) {
 		var in hindsight.Config
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {

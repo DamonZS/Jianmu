@@ -2175,9 +2175,9 @@ func (s *Server) handle(from provider.Protocol) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if models, ok := r.Context().Value(memoryInference{}).(hindsight.Models); ok {
+		if run, ok := r.Context().Value(memoryInference{}).(*memoryRun); ok {
 			var target string
-			body, target = memoryRequest(models, from, body)
+			body, target = run.request(from, body)
 			if target == "" {
 				writeError(w, from, http.StatusServiceUnavailable, "no model for Pangu Memory")
 				return
@@ -2458,6 +2458,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 	var clientResponseID string // only a reply released to the client owns this ID
 	call := Call{Time: start, From: from, Model: unprefixed(modelOf(body)), Agent: who.agent, Via: who.via, Kind: requestCallKind(r.Header, metadata),
 		wire: archiving(r, capture, start, nil), headers: headerLogOf(r.Context())}
+	if run, ok := r.Context().Value(memoryInference{}).(*memoryRun); ok {
+		call.Kind = run.kind
+	}
 	// an agent compacting its conversation is recorded as the compaction
 	// it is, as Codex's are by their header: Claude Code's compaction is a
 	// call its transcript never records (skipTranscript), so this row is
@@ -6551,6 +6554,12 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 	}
 	upstream := provider.UpstreamNameIn(wiresOf(r.Context()), p.ID, model)
 	body = rewriteModel(body, upstream)
+	run, _ := r.Context().Value(memoryInference{}).(*memoryRun)
+	memoryKey := run != nil && run.cacheKey != "" && (proto == provider.Chat || proto == provider.Responses) &&
+		ownCacheKey(p) && s.fits(p.ID, cacheKeyField, proto) && !gjson.GetBytes(body, cacheKeyField).Exists()
+	if memoryKey {
+		body = withFields(body, map[string]any{cacheKeyField: run.cacheKey})
+	}
 	if proto == provider.Chat {
 		body = withMistralCacheKey(p, r.Header, body)
 	}
@@ -7010,6 +7019,9 @@ func (s *Server) passthrough(w http.ResponseWriter, r *http.Request, p provider.
 			return res.StatusCode, p.Name + ": " + provider.APIError(b, res.Status), false
 		}
 		fs := refusedOptional(res.StatusCode, b, body)
+		if memoryKey && len(fs) == 0 && refusesField(res.StatusCode, b, cacheKeyField) && gjson.GetBytes(body, cacheKeyField).Exists() {
+			fs = []string{cacheKeyField}
+		}
 		// and an earlier turn's thinking sent back inside messages, which
 		// DeepSeek and Kimi want and a stricter vendor turns away (#494)
 		var ms []string
@@ -8041,7 +8053,11 @@ func (s *Server) forwardTranslated(ctx context.Context, p provider.Provider, to 
 	// refusal
 	ownKey := ""
 	if req.CacheKey == "" && ownCacheKey(p) {
-		ownKey = cacheKeyOf(in, req)
+		if run, ok := ctx.Value(memoryInference{}).(*memoryRun); ok && run.cacheKey != "" {
+			ownKey = run.cacheKey
+		} else {
+			ownKey = cacheKeyOf(in, req)
+		}
 	}
 	// Codex's image tool was left out to see if it was (#949), and the
 	// request with it, to go back to when it wasn't; tried once

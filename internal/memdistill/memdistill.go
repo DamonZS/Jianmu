@@ -451,10 +451,16 @@ func run(ctx context.Context, st State, model, effort string, complete Complete,
 			r.done[key(s)] = s.Last
 			continue
 		}
-		segment, cursor := unreadTurns(tr, st.Cursors[key(s)])
+		segment, fresh, cursor := unreadTurns(tr, st.Cursors[key(s)])
 		text, turns := transcript(segment)
 		if turns < MinTurns {
 			r.done[key(s)] = s.Last
+			continue
+		}
+		if !informative(fresh.Parts) {
+			// only idle turns since the cursor: advance without asking
+			r.done[key(s)] = s.Last
+			r.cursors[key(s)] = cursor
 			continue
 		}
 		proj := memory.ProjectOf(s.Cwd)
@@ -474,10 +480,13 @@ func run(ctx context.Context, st State, model, effort string, complete Complete,
 	return r, nil
 }
 
-func unreadTurns(tr sessions.Transcript, previous Cursor) (sessions.Transcript, Cursor) {
+// unreadTurns returns the segment to send (one previous round plus the
+// new turns), the parts after the previous cursor to judge whether a
+// request is needed, and the next cursor.
+func unreadTurns(tr sessions.Transcript, previous Cursor) (sessions.Transcript, sessions.Transcript, Cursor) {
 	var next Cursor
 	digest := sha256.New()
-	start := 0
+	start, fresh := 0, 0
 	for position, part := range tr.Parts {
 		if part.Kind != "text" || part.Role != "user" {
 			continue
@@ -485,34 +494,29 @@ func unreadTurns(tr sessions.Transcript, previous Cursor) (sessions.Transcript, 
 		next.Turns++
 		fmt.Fprintf(digest, "%d:%s", len(part.Text), part.Text)
 		if next.Turns == previous.Turns && hex.EncodeToString(digest.Sum(nil)[:16]) == previous.Digest {
-			start = position
+			start, fresh = position, position+1
 		}
 	}
 	next.Digest = hex.EncodeToString(digest.Sum(nil)[:16])
 	if next == previous {
-		return sessions.Transcript{}, next
+		return sessions.Transcript{}, sessions.Transcript{}, next
 	}
-	tr.Parts = tr.Parts[start:]
-	return tr, next
+	return sessions.Transcript{Parts: tr.Parts[start:]}, sessions.Transcript{Parts: tr.Parts[fresh:]}, next
 }
 
 // transcript is what was said, user and assistant text alone (no tool
 // calls, results or thinking), each turn named, within budget: the start
-// and the end kept when it is longer. turns counts the user's.
+// and the end kept when it is longer. turns counts every user turn as
+// said, before filtering.
 func transcript(t sessions.Transcript) (string, int) {
-	var lines []string
-	turns := 0
-	for _, p := range t.Parts {
-		if p.Kind != "text" || p.Role != "user" && p.Role != "assistant" {
-			continue
+	parts, turns := filter(t.Parts)
+	lines := make([]string, 0, len(parts))
+	for _, part := range parts {
+		who := "User"
+		if part.Role == "assistant" {
+			who = "Assistant"
 		}
-		who, max := "User", 4000
-		if p.Role == "assistant" {
-			who, max = "Assistant", 1200
-		} else {
-			turns++
-		}
-		lines = append(lines, who+": "+cut(p.Text, max))
+		lines = append(lines, who+": "+part.Text)
 	}
 	s := strings.Join(lines, "\n\n")
 	if len(s) > budget {

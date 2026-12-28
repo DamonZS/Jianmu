@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/tidwall/gjson"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/DamonZS/Jianmu/internal/memory"
 	"github.com/DamonZS/Jianmu/internal/provider"
 	"github.com/DamonZS/Jianmu/internal/redact"
+	"github.com/DamonZS/Jianmu/internal/sessions"
 )
 
 type hindsightRequest func(context.Context, string, hindsight.Input) (json.RawMessage, error)
@@ -60,13 +63,148 @@ func hindsightScope(r *http.Request, dir string) hindsight.Input {
 
 func hindsightInput(r *http.Request, dir, query string) hindsight.Input {
 	input := hindsightScope(r, dir)
-	session := sessionOf(r.Header)
-	if session == "" {
-		session = rand.Text()
-	}
-	input.Session = hindsightID(input.Bank + "\x00" + agentOf(r) + "\x00" + session)
+	input.Session, _, _ = hindsightSession(r, input.Bank, nil, nil)
 	input.Query = redact.Scrub(query)
 	return input
+}
+
+// hindsightSession returns the session, the scope its transcript is linked
+// under, and the digest to continue that transcript with. The session header
+// is authoritative, then a client-declared body session id. Without either, a
+// previously completed transcript must verify the continuation; no evidence
+// means a fresh session.
+func hindsightSession(r *http.Request, bank string, body []byte, history []hindsight.Turn) (string, string, string) {
+	scope := hindsightSessionScope(r, bank)
+	named := func(id string) string { return hindsightID(scope + "\x00" + id) }
+	if session := sessionOf(r.Header); session != "" {
+		return named("header\x00" + session), "", ""
+	}
+	if id := hindsightDeclaredID(body); id != "" {
+		return named(id), "", ""
+	}
+	linked, digest := hindsightLinkFind(scope, history)
+	if linked != "" {
+		return linked, scope, digest
+	}
+	return named(rand.Text()), scope, digest
+}
+
+func hindsightDeclaredID(body []byte) string {
+	if len(body) == 0 {
+		return ""
+	}
+	if id := strings.TrimSpace(gjson.GetBytes(body, "client_metadata.session_id").String()); id != "" {
+		return "client_metadata\x00" + id
+	}
+	user := gjson.GetBytes(body, "metadata.user_id").String()
+	if id := strings.TrimSpace(gjson.Get(user, "session_id").String()); id != "" {
+		return "metadata.user_id\x00" + id
+	}
+	if at := strings.LastIndex(user, "__session_"); at >= 0 {
+		if id := strings.TrimSpace(user[at+len("__session_"):]); id != "" {
+			return "metadata.user_id\x00" + id
+		}
+	}
+	return ""
+}
+
+// hindsightSessionScope isolates bank, agent, gateway key and source, so two
+// callers or credentials never share a session, with or without a header.
+func hindsightSessionScope(r *http.Request, bank string) string {
+	return hindsightID(bank + "\x00" + agentOf(r) + "\x00" + prevScope(r) + "\x00" + gatewayOrigin(r) + "\x00" + callerKey(r))
+}
+
+type hindsightLink struct {
+	session string
+	at      time.Time
+}
+
+const (
+	hindsightLinkMax    = 4096
+	hindsightLinkMaxAge = 24 * time.Hour
+)
+
+var hindsightLinks = struct {
+	sync.Mutex
+	m map[string]hindsightLink
+}{m: map[string]hindsightLink{}}
+
+func hindsightLinkDigest(digest string, turns []hindsight.Turn) string {
+	for _, turn := range turns {
+		h := sha256.New()
+		h.Write([]byte(digest))
+		h.Write([]byte{0})
+		h.Write([]byte(turn.Role))
+		h.Write([]byte{0})
+		h.Write([]byte(turn.Content))
+		digest = hex.EncodeToString(h.Sum(nil))
+	}
+	return digest
+}
+
+// hindsightLinkFind returns the session whose transcript is the newest prefix
+// of turns and the digest of turns for the reply to continue with. A prefix
+// two sessions claimed records no session, so it links neither.
+func hindsightLinkFind(scope string, turns []hindsight.Turn) (string, string) {
+	digest := ""
+	digests := make([]string, 0, len(turns))
+	for i := range turns {
+		digest = hindsightLinkDigest(digest, turns[i:i+1])
+		digests = append(digests, digest)
+	}
+	now := time.Now()
+	hindsightLinks.Lock()
+	defer hindsightLinks.Unlock()
+	for i := len(digests) - 1; i >= 0; i-- {
+		key := scope + "\x00" + digests[i]
+		entry, ok := hindsightLinks.m[key]
+		if !ok {
+			continue
+		}
+		if now.Sub(entry.at) > hindsightLinkMaxAge {
+			delete(hindsightLinks.m, key)
+			continue
+		}
+		return entry.session, digest
+	}
+	return "", digest
+}
+
+func hindsightLinkSave(scope, digest, session string) {
+	if scope == "" || digest == "" || session == "" {
+		return
+	}
+	key := scope + "\x00" + digest
+	now := time.Now()
+	hindsightLinks.Lock()
+	defer hindsightLinks.Unlock()
+	if old, ok := hindsightLinks.m[key]; ok {
+		if old.session == session {
+			old.at = now
+			hindsightLinks.m[key] = old
+		} else {
+			hindsightLinks.m[key] = hindsightLink{at: now}
+		}
+		return
+	}
+	if len(hindsightLinks.m) >= hindsightLinkMax {
+		cutoff := now.Add(-hindsightLinkMaxAge)
+		oldestKey := ""
+		var oldestAt time.Time
+		for k, v := range hindsightLinks.m {
+			if v.at.Before(cutoff) {
+				delete(hindsightLinks.m, k)
+				continue
+			}
+			if oldestKey == "" || v.at.Before(oldestAt) {
+				oldestKey, oldestAt = k, v.at
+			}
+		}
+		if len(hindsightLinks.m) >= hindsightLinkMax && oldestKey != "" {
+			delete(hindsightLinks.m, oldestKey)
+		}
+	}
+	hindsightLinks.m[key] = hindsightLink{session: session, at: now}
 }
 
 func panguRecall(r *http.Request, call hindsightRequest, input hindsight.Input, system string) string {
@@ -176,7 +314,11 @@ func hindsightTurn(w http.ResponseWriter, r *http.Request, proto provider.Protoc
 	if count := len(request.Messages); count > 0 && request.Messages[count-1].Role == "user" {
 		query = userSaid(request.Messages[count-1])
 	}
-	input := hindsightInput(r, workDir(request), query)
+	history := hindsightHistory(request)
+	input := hindsightScope(r, workDir(request))
+	input.Query = redact.Scrub(query)
+	session, linkScope, digest := hindsightSession(r, input.Bank, body, history)
+	input.Session = session
 	if block := panguRecall(r, call, input, request.System); block != "" {
 		body = injectHindsight(proto, body, block)
 	}
@@ -184,33 +326,43 @@ func hindsightTurn(w http.ResponseWriter, r *http.Request, proto provider.Protoc
 		return w, body, func() {}
 	}
 	wrapped, finish := observeReply(w, proto, body, func(reply json.RawMessage, success bool) {
-		if !success {
+		if !success || len(history) == 0 {
 			return
 		}
 		parts, err := conversationJSON(proto, reply)
 		if err != nil {
 			return
 		}
-		input.Turns = hindsightHistory(request)
-		before := len(input.Turns)
-		if before == 0 {
+		replyTurns, complete := hindsightReplyTurns(parts)
+		if len(replyTurns) == 0 {
 			return
 		}
-		input.Complete = true
-		for _, part := range parts {
-			switch part.Kind {
-			case "text":
-				input.Turns = append(input.Turns, hindsight.Turn{Role: "assistant", Content: redact.Scrub(part.Text)})
-			case "tool_use":
-				input.Turns = append(input.Turns, hindsight.Turn{Role: "action", Content: part.Name})
-				input.Complete = false
-			}
-		}
-		if len(input.Turns) > before {
-			hindsightRetain(call, input)
+		input.Turns = append(history, replyTurns...)
+		input.Complete = complete
+		hindsightRetain(call, input)
+		if linkScope != "" {
+			hindsightLinkSave(linkScope, hindsightLinkDigest(digest, replyTurns), input.Session)
 		}
 	})
 	return wrapped, body, finish
+}
+
+func hindsightReplyTurns(parts []sessions.Part) ([]hindsight.Turn, bool) {
+	var text strings.Builder
+	var actions []hindsight.Turn
+	for _, part := range parts {
+		switch part.Kind {
+		case "text":
+			text.WriteString(part.Text)
+		case "tool_use":
+			actions = append(actions, hindsight.Turn{Role: "action", Content: part.Name})
+		}
+	}
+	var turns []hindsight.Turn
+	if content := redact.Scrub(text.String()); content != "" {
+		turns = append(turns, hindsight.Turn{Role: "assistant", Content: content})
+	}
+	return append(turns, actions...), len(actions) == 0
 }
 
 func hindsightHistory(request *Request) []hindsight.Turn {

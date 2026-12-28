@@ -98,7 +98,7 @@ func distillComplete(ctx context.Context, model, effort, system, user string) (s
 		return "", err
 	}
 	body = gateway.WithSideEffort(body, model, cmp.Or(effort, "none"))
-	req, err := http.NewRequestWithContext(gateway.MemoryInference(ctx, model), "POST", gateway.URL()+"/v1/messages", strings.NewReader(string(body)))
+	req, err := http.NewRequestWithContext(gateway.MemoryInference(ctx, model, memdistill.Dreaming()), "POST", gateway.URL()+"/v1/messages", strings.NewReader(string(body)))
 	if err != nil {
 		return "", err
 	}

@@ -1695,7 +1695,12 @@ jianmu.plugin("library", (ctx) => {
     const h = hs;
     const r = el("div", "row lib-row lib-memhindsight");
     const w = el("div", "who");
-    w.append(el("div", "name", t("Conversation memory")));
+    const head = el("div", "lib-hshead");
+    const ver = el("span", "lib-hsver", "2.0");
+    ver.title = t("Pangu Memory") + " 2.0";
+    ver.setAttribute("aria-label", ver.title);
+    head.append(el("div", "name", t("Conversation memory")), ver);
+    w.append(head);
     const offLine = t("The selected model reads conversations to extract memories.");
     let line = offLine;
     let err = false;
@@ -1735,6 +1740,17 @@ jianmu.plugin("library", (ctx) => {
       }
     }
     w.append(el("div", "sub" + (err ? " err" : ""), line));
+    const modes = el("div", "lib-hsmodes");
+    for (const [key, label, on] of [
+      ["recall", t("Local recall"), h.on],
+      ["reflect", t("Auto reflection"), h.on && h.state === "ready"],
+    ]) {
+      const mode = el("span", "lib-hsmode" + (on ? " on" : ""));
+      mode.dataset.mode = key;
+      mode.append(el("i"), el("span", "", label));
+      modes.append(mode);
+    }
+    w.append(modes);
     const acts = el("div", "lib-acts");
     const models = dist?.models || [];
     const picked = [h.model, h.extractModel, h.consolidateModel, h.reflectModel].filter(Boolean);
@@ -1767,7 +1783,7 @@ jianmu.plugin("library", (ctx) => {
     more.append(el("summary", "", t("Memory models")));
     const plist = el("div", "lib-hsmodelrows");
     for (const [label, key, autoKey] of [
-      ["Extraction, deduplication and automatic recall", "extractModel", "autoExtract"],
+      ["Extraction, deduplication and light consolidation", "extractModel", "autoExtract"],
       ["Consolidation and conflicts", "consolidateModel", "autoConsolidate"],
       ["Deep reflection", "reflectModel", "autoReflect"],
     ]) {
@@ -1783,11 +1799,126 @@ jianmu.plugin("library", (ctx) => {
         hsChange({ on: true });
       }));
     }
+    acts.append(button(t("Today's memory usage"), "action lib-hsusage", openMemoryUsage));
     acts.append(button(t("Agents"), "action", () => show("agents")));
     acts.append(pick);
     acts.append(toggle(h.on, t("Conversation memory"), (on) => hsChange({ on })));
     r.append(glyph(GLYPH.search), w, acts, more);
     return r;
+  }
+  function memoryUsageKind(kind) {
+    return ({
+      pangu_retain: t("Memory extraction"),
+      pangu_dedup: t("Deduplicate memories"),
+      pangu_consolidate: t("Consolidate memories"),
+      pangu_reflect: t("Deep reflection"),
+      pangu_page: t("Update knowledge pages"),
+      pangu_learn: t("Learn from conversations"),
+      pangu_tidy: t("Tidy memories"),
+    })[kind] || t("Other memory calls");
+  }
+  function memoryUsageAgent(agent) {
+    if (agent === "hindsight") return t("Pangu Memory");
+    if (agent === "memory") return t("Jianmu memory");
+    return "";
+  }
+  function memoryUsageHitText(usage) {
+    const hit = cacheHitOf(usage);
+    return hit === null ? "—" : hitPct(hit);
+  }
+  function memoryCacheTitle(usage) {
+    return [t("Cache read") + " " + fmtN(usage.cache_read || 0), t("Cache write") + " " + fmtN(usage.cache_write || 0), cacheLeftOut(usage)].filter(Boolean).join(" · ");
+  }
+  function memoryUsageUnpriced(n) {
+    return t(n === 1 ? "{n} call had no known price and is not counted" : "{n} calls had no known price and are not counted", { n: fmtN(n) });
+  }
+  function memoryUsageMetric(metric, label, value, title) {
+    const box = el("div", "lib-mu-metric");
+    box.dataset.metric = metric;
+    if (title) box.title = title;
+    box.append(el("span", "k", label), el("b", "v", value));
+    return box;
+  }
+  function memoryUsageValue(metric, label, value, title) {
+    const box = el("span", "lib-mu-val");
+    box.dataset.metric = metric;
+    if (title) box.title = title;
+    box.append(el("i", "", label), el("b", "", value));
+    return box;
+  }
+  function memoryUsageRow(x) {
+    const row = el("div", "lib-mu-row");
+    const head = el("div", "lib-mu-rhead");
+    head.append(el("b", "lib-mu-model", x.model || "—"));
+    const kind = tag(memoryUsageKind(x.kind));
+    kind.classList.add("lib-mu-kind");
+    head.append(kind);
+    const sourceText = memoryUsageAgent(x.agent);
+    if (sourceText) {
+      const source = tag(sourceText);
+      source.classList.add("lib-mu-src");
+      head.append(source);
+    }
+    row.append(head);
+    const vals = el("div", "lib-mu-vals");
+    vals.append(
+      memoryUsageValue("calls", t("Memory calls"), fmtN(x.calls || 0)),
+      memoryUsageValue("input", t("Input"), fmtN(x.input || 0)),
+      memoryUsageValue("output", t("Output"), fmtN(x.output || 0)),
+      memoryUsageValue("hit", t("Cache hit rate"), memoryUsageHitText(x), memoryCacheTitle(x)),
+      memoryUsageValue("cost", t("Cost"), fmtCost(x) || "—"));
+    row.append(vals);
+    if (x.unpriced) row.append(el("div", "lib-mu-warn", memoryUsageUnpriced(x.unpriced)));
+    return row;
+  }
+  function drawMemoryUsage(area, usage) {
+    area.replaceChildren();
+    const u = usage || {};
+    const total = el("div", "lib-mu-total");
+    total.append(
+      memoryUsageMetric("calls", t("Memory calls"), fmtN(u.calls || 0)),
+      memoryUsageMetric("input", t("Input"), fmtN(u.input || 0)),
+      memoryUsageMetric("output", t("Output"), fmtN(u.output || 0)),
+      memoryUsageMetric("hit", t("Cache hit rate"), memoryUsageHitText(u), memoryCacheTitle(u)),
+      memoryUsageMetric("cost", t("Cost"), fmtCost(u) || "—"));
+    area.append(total);
+    if (u.unpriced) area.append(el("div", "lib-mu-warn", memoryUsageUnpriced(u.unpriced)));
+    const rows = u.rows || [];
+    if (!rows.length) {
+      area.append(el("div", "lib-mu-empty", t("No memory usage today")));
+      return;
+    }
+    const list = el("div", "lib-mu-rows");
+    for (const row of rows) list.append(memoryUsageRow(row));
+    area.append(list);
+  }
+  function openMemoryUsage() {
+    const editor = el("div", "editor lib-editor lib-memusage");
+    const head = el("div", "ehead");
+    head.append(glyph(GLYPH.search), el("b", "", t("Today's memory usage")), tag(t("Pangu Memory")));
+    const area = el("div", "lib-mu-body");
+    const bar = el("div", "bar");
+    const session = { dirty: () => false };
+    const load = async () => {
+      area.replaceChildren(el("div", "lib-intro", t("Loading…")));
+      try {
+        const usage = await api("memory/hindsight?usage=today");
+        if (modal !== session) return;
+        drawMemoryUsage(area, usage);
+      } catch (e) {
+        if (modal !== session) return;
+        const box = el("div", "lib-mu-error");
+        box.append(el("div", "lib-intro", t("Couldn't read today's memory usage.")));
+        if (e.message) box.append(el("div", "lib-intro lib-mu-error-msg", e.message));
+        box.append(button(t("Try again"), "action", load));
+        area.replaceChildren(box);
+      }
+    };
+    bar.append(el("span", "grow"), button(t("Close"), "action", () => closeLibModal(true)));
+    editor.append(head, area, bar);
+    modal = session;
+    openLib(editor);
+    load();
   }
   function hsPayload(h, patch) {
     const next = { ...h, ...patch };

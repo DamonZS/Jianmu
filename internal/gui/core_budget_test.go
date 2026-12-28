@@ -18,7 +18,7 @@ import (
 // `git log -L` of this file.
 const (
 	appScriptBudget  = 1_086_628 // +23 for Artifacts' shared Library navigation mapping
-	coreScriptBudget = 1_273_098 // +1,235 for the empty Agents state's check-again and install-help actions in app.js
+	coreScriptBudget = 1_273_581 // +483 for the shared purpose catalog's seven Pangu Memory tasks
 )
 
 // codeBytes is how many bytes of b are code: its blank lines, its lines

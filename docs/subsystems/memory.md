@@ -203,11 +203,16 @@ child-only [launcher](../../internal/hindsight/postgres_windows.go) uses
 `cmd /d` so an AutoRun banner can't corrupt the version string.
 
 [The adapter](../../internal/hindsight/bridge.mjs) uses the official DSH
-workspace's `RuntimeCore`, not a second implementation of recall. It passes
-user prompts to `onPrompt`, places the returned context on user text, and
-passes successful transcripts to `onTranscript`. The upstream session
-cadence, reflect/pages/recall fallback and knowledge pages belong to that
-runtime. Its tool specifications and handlers are available alongside the
+workspace's `RuntimeCore`. [Pangu Memory 2.0](../../internal/hindsight/prompt.mjs)
+sets `autoInject: recall` on each user turn, including unconsolidated facts
+and preferring observations (low budget, 1,000 tokens). Project background
+queries prefer up to three matching knowledge page snippets. A local rule
+recognizes questions about decision history, contradictory memories and
+explicit deep reflection. Only with evidence does it request low-budget
+reflection, falling back to pages or local hits on failure or empty output.
+Tool continuations reuse the last injection. Explicit MCP reflection keeps
+the original tool budget. Successful transcripts still go to `onTranscript`.
+The runtime's tool specifications and handlers are available alongside the
 three original tools through the local Jianmu Memory MCP server. At startup
 Jianmu derives a cached adapter from the pinned package. Its prompt and MCP
 templates credit `🧠 盘古记忆 (<page>)` without rewriting page titles, stored
@@ -220,14 +225,18 @@ directory. Only a local project registered in Library can supply an actual
 directory to the plugin's Git seeding. Other banks get isolated workspaces.
 Shared callers use a separate bank keyed by gateway caller scope and folder,
 not a client-declared session alone. Clients sharing an identity and folder
-share that bank. A request without a session ID gets a fresh turn ID.
+share that bank. A session header takes priority over `client_metadata.session_id`
+and Claude's embedded session ID. With neither, a completed transcript prefix
+can link the next turn in the same bank, agent, key and origin. The in-memory
+index keeps only digests and session IDs (4,096 entries, 24 hours). A missing
+or ambiguous match starts a fresh session. Prompt cache keys are not IDs.
 The transcript contains scrubbed user/assistant text and tool names, not
 headers, tool arguments, tool outputs, hidden reasoning or media. It is the
 conversation visible to the gateway, not an import of host-private events.
 
-The database runs locally, but recall synthesis, extraction, and page updates
+The database runs locally, but reflection, extraction, and page updates
 use the chosen Jianmu provider and may send content there and incur charges.
-The private model callback accepts only Chat/Responses on loopback, goes
+The private model callback accepts Chat/Responses on loopback, goes
 through the serving gateway, and marks its own requests in-process to avoid
 recursion. A stage's manual model wins, then the shared memory model, then
 the selected automatic mode. No agent model or routing group is changed.
@@ -237,10 +246,11 @@ probes. Missing prerequisites or a stopped service leave the conversation
 route working. Startup is retried in the background.
 
 - **Smart saving** (default) ranks extraction, classification, deduplication
-  and automatic session recall
+  and simple consolidation (one new fact with no prior observation, capacity
+  constraint or recognized correction)
   by current input plus output price (`PriceAt` and `In`, as in Cheapest
   first), using speed to break ties. A known zero counts; an unknown price
-  does not. Consolidation, conflict decisions, page refresh and deep reflection
+  does not. Complex consolidation, conflict decisions, page refresh and reflection
   use the routing templates' strength ranking among priced candidates, with
   the cheaper provider first for otherwise equal models. This is a catalog
   heuristic, not a quality measurement or a spending cap.
@@ -255,10 +265,23 @@ These are engine limits, not a cap on gateway failover or the total cost
 of a job. The private callback consumes `jianmu_task` before routing. The
 engine sends deduplication through its consolidation client; the response
 schema `_DedupDecision` identifies it in both strict and prompt-schema mode.
-The pinned runtime's automatic session synthesis uses the reflect client too.
-The fixed `buildReflectQuery` opening after the timestamp identifies it;
-other reflect requests keep the deep model. Check both formats when updating
-the runtime. The economical tasks ask for the lowest known Chat reasoning
+The managed default chunk size is 6,000 characters, reducing repeated
+extraction instructions without truncating the source. The private
+[`/v1/decisions` callback](../../internal/gateway/memory_decision.go) uses
+the same caller checks but no provider. Only matching sentences and occurrence
+dates count as restatements; uncertain matches still reach the model. For
+incremental page refresh the engine scopes changes by watermark, tags and
+fact type. The callback skips lines already present and sends remaining
+changes to the delta editor without a reflect loop. The engine still handles
+retractions, initial builds, topic changes and full refresh requests.
+
+Memory calls use a task and system-prefix digest as a cache routing hint on
+eligible providers, preserving explicit keys. `GET /api/memory/hindsight?usage=today`
+reads the local ledger on demand for `hindsight` and `memory`, grouping by
+agent, model and task (retain, dedup, consolidate, page, reflect, learn, tidy).
+Unknown prices and unreported cache counters are not treated as zero. The
+agent's own input cost for injected text stays with the agent.
+The economical tasks ask for the lowest known Chat reasoning
 level (thinking off on DeepSeek) unless explicitly set. A Chat
 provider that returns SSE to a non-streaming memory request is decoded
 into one completion without a second generation. Errors and cut streams
@@ -266,7 +289,8 @@ are not reported as successful extractions.
 
 Verification: `go test -tags nogui ./internal/hindsight` and
 `go test -tags nogui ./internal/memory ./internal/gateway ./internal/gui -run 'TestPangu|TestHindsight'`
-and `internal/gui/tests/library-memory-hindsight.test.cjs`.
+and `node --test internal/hindsight/prompt.test.mjs` or
+`internal/gui/tests/library-memory-hindsight.test.cjs` for the relevant path.
 
 ### Other memory services
 
@@ -368,8 +392,11 @@ further (`State.Since`), unless a range is picked.
   time, in this process and across processes (`.run` lock).
 - Each successful read saves a user-turn count and prefix digest (`cursors`)
   beside its `done` mark. No message text is stored there. An assistant-only
-  update advances the mark without a model call. An append sends one previous
-  exchange plus the new turns. A missing cursor, shortened history or edited
+  update advances the mark without a model call. Pure greetings, thanks or
+  nudges alone also advance the cursor without a call. An append sends one previous
+  exchange plus the new turns. The [filter](../../internal/memdistill/filter.go)
+  folds runs of repeated log lines and repeated code from the same speaker;
+  quotes are checked against the unfiltered segment. A missing cursor, shortened history or edited
   prefix falls back to the normal bounded transcript. A failed model request
   advances neither cursor nor mark (`TestIncrementalReadsOnlyNewTurns`).
 - What is sent: the conversation's user and assistant text only (no

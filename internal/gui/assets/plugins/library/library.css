@@ -937,6 +937,15 @@ body.window .lib-list .lib-row { --lib-indent: 38px; }
 .lib-recall-detail .ebody > * { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .lib-recall-detail textarea { width: 100%; white-space: pre-wrap; }
 .lib-recall-detail .bar { flex-wrap: wrap; }
+.lib-hshead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.lib-hshead .name { min-width: 0; overflow-wrap: anywhere; }
+.lib-hsver { flex: none; display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 5px; font-size: 10px; font-weight: 600; letter-spacing: .02em; color: var(--accent); background: var(--accent-soft); }
+.lib-hsmodes { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 4px; min-width: 0; }
+.lib-hsmode { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--faint); }
+.lib-hsmode i { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); }
+.lib-hsmode.on { color: var(--fg-2); }
+.lib-hsmode.on i { background: var(--green); }
+.lib-memhindsight .lib-hsusage { height: 28px; color: var(--fg); }
 .lib-memhindsight .sub { white-space: normal; line-height: 1.45; overflow-wrap: anywhere; }
 .lib-memhindsight .sub.err { color: var(--red); }
 .lib-memhindsight { flex-wrap: wrap; }
@@ -952,6 +961,29 @@ body.window .lib-list .lib-row { --lib-indent: 38px; }
 .lib-hsmodelrow > span { flex: 1 1 100px; min-width: 0; font-size: 12px; color: var(--fg-2); overflow-wrap: anywhere; }
 .lib-hsmodelrow .lib-hsphase { height: 26px; max-width: min(220px, 100%); color: var(--fg); }
 .lib-hsmodelrow .lib-hsphase > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-memusage { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.lib-memusage > * { min-width: 0; }
+.lib-memusage .ehead { flex-wrap: wrap; }
+.lib-memusage .ehead b { min-width: 0; overflow-wrap: anywhere; }
+.lib-memusage .bar { flex-wrap: wrap; }
+.lib-mu-body { display: grid; gap: 10px; min-width: 0; }
+.lib-mu-total { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; min-width: 0; }
+.lib-mu-metric { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); }
+.lib-mu-metric .k { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.lib-mu-metric .v { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.lib-mu-warn { font-size: 11.5px; line-height: 1.45; color: var(--amber); overflow-wrap: anywhere; }
+.lib-mu-empty { padding: 12px 2px; font-size: 12px; color: var(--muted); }
+.lib-mu-error { display: grid; gap: 6px; justify-items: start; min-width: 0; }
+.lib-mu-error-msg { margin: 0; overflow-wrap: anywhere; }
+.lib-mu-rows { display: grid; gap: 8px; min-width: 0; }
+.lib-mu-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); }
+.lib-mu-rhead { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; min-width: 0; }
+.lib-mu-model { min-width: 0; font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+.lib-mu-rhead .lib-tag { flex: 0 1 auto; min-width: 0; max-width: 100%; height: auto; min-height: 20px; padding: 2px 7px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.lib-mu-vals { display: flex; flex-wrap: wrap; gap: 4px 12px; min-width: 0; font-size: 12px; }
+.lib-mu-val { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.lib-mu-val i { font-style: normal; font-size: 11px; color: var(--muted); }
+.lib-mu-val b { font-weight: 500; color: var(--fg); font-variant-numeric: tabular-nums; }
 .lib-membar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 2px 8px; }
 .lib-membar .lib-memq { flex: 1 1 180px; min-width: 0; max-width: 320px; height: 28px; }
 .lib-membar .lib-menu { height: 28px; max-width: 220px; color: var(--fg); }

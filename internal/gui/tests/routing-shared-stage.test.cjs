@@ -50,7 +50,7 @@ for (const engine of process.env.BROWSER ? [process.env.BROWSER] : ["chromium", 
       page.on("pageerror", (e) => errors.push(e.message));
       await page.route("**/*", serve(lang, feed));
       await page.goto(mode === "panel" ? "http://jianmu.test/?mode=panel" : "http://jianmu.test/?view=routing");
-      if (mode === "panel") await page.locator('[data-ptab="routing"]').click();
+      if (mode === "panel") await page.locator('button[data-ptab="routing"]').click();
       const stage = page.locator(mode === "panel" ? "#panelRouting .pr-stage" : "#view-routing .pr-stage");
       await stage.waitFor();
       if (mode === "window") {
@@ -80,7 +80,14 @@ for (const engine of process.env.BROWSER ? [process.env.BROWSER] : ["chromium", 
       await stage.locator(".ps-dot").waitFor({ state: "detached" });
       assert.equal(await stage.locator(".ps-hub.busy, .ps-wire.on").count(), 0);
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await send(request([{ id: a.id }], false, 3));
+      await send({ ...request([{ id: a.id }], false, 3), agent: mode === "window" ? "hindsight" : "memory" });
+      const memory = { zh: "盘古记忆", "zh-TW": "盤古記憶" }[lang] || "Pangu Memory";
+      const source = stage.locator(".ps-ag").filter({ hasText: memory });
+      await source.waitFor();
+      assert.equal(await source.getAttribute("title"), memory);
+      assert.equal(await source.locator(".ic").getAttribute("data-icon"), "jianmu");
+      const detail = mode === "window" ? ".rt-steps li" : "#panelRouting .pr-who";
+      await page.locator(detail).filter({ hasText: memory }).first().waitFor();
       await page.waitForTimeout(300);
       assert.equal(await stage.locator(".ps-dot").count(), 0, "reduced motion does not launch a dot");
       assert.deepEqual(errors, []);

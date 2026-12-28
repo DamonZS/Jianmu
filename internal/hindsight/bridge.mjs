@@ -27,13 +27,23 @@ async function start({ url, model, consolidate, reflect, port, embedding, rerank
       HINDSIGHT_API_ENABLE_BANK_LLM_HEALTH: 'true',
       HINDSIGHT_API_WORKER_ENABLED: 'true',
       HINDSIGHT_API_SKIP_LLM_VERIFICATION: 'true',
+      HINDSIGHT_API_LLM_PROMPT_CACHE_ENABLED: 'true',
+      HINDSIGHT_API_DECISION_MODEL_BASE_URL: new URL(url).origin,
+      HINDSIGHT_API_DECISION_MODEL_API_KEY: 'jianmu-hindsight',
+      HINDSIGHT_API_DECISION_MODEL_MODEL: 'pangu-local',
+      HINDSIGHT_API_DECISION_MODEL_PROVIDER: 'openai',
+      HINDSIGHT_API_RECALL_DECISION_MODEL_PROVIDER: 'none',
+      HINDSIGHT_API_REFLECT_USE_DECISION_MODEL: 'false',
+      HINDSIGHT_API_MENTAL_MODEL_REFRESH_USE_DECISION_MODEL: 'false',
+      HINDSIGHT_API_MENTAL_MODEL_DELTA_USE_DECISION_MODEL: 'true',
       HINDSIGHT_API_CONSOLIDATION_LLM_MODEL: consolidate,
       HINDSIGHT_API_REFLECT_LLM_MODEL: reflect,
       HINDSIGHT_API_MENTAL_MODEL_REFRESH_LLM_MODEL: consolidate,
       HINDSIGHT_API_RETAIN_LLM_EXTRA_BODY: '{"jianmu_task":"retain"}',
       HINDSIGHT_API_CONSOLIDATION_LLM_EXTRA_BODY: '{"jianmu_task":"consolidation"}',
       HINDSIGHT_API_REFLECT_LLM_EXTRA_BODY: '{"jianmu_task":"reflect"}',
-      HINDSIGHT_API_MENTAL_MODEL_REFRESH_LLM_EXTRA_BODY: '{"jianmu_task":"consolidation"}',
+      HINDSIGHT_API_MENTAL_MODEL_REFRESH_LLM_EXTRA_BODY: '{"jianmu_task":"page"}',
+      HINDSIGHT_API_RETAIN_CHUNK_SIZE: '6000',
       HINDSIGHT_API_RETAIN_LLM_MAX_CONCURRENT: '2',
       HINDSIGHT_API_CONSOLIDATION_LLM_MAX_CONCURRENT: '2',
       HINDSIGHT_API_RETAIN_LLM_MAX_RETRIES: '1',
@@ -65,7 +75,7 @@ async function start({ url, model, consolidate, reflect, port, embedding, rerank
   process.env.HINDSIGHT_SERVER_MODE = 'self-hosted';
   process.env.HINDSIGHT_API_URL = server.getBaseUrl();
   process.env.HINDSIGHT_AUTO_UPDATE = 'false';
-  writeFileSync(process.env.HINDSIGHT_CONFIG, '{}', { mode: 0o600 });
+  writeFileSync(process.env.HINDSIGHT_CONFIG, JSON.stringify(promptConfig), { mode: 0o600 });
   process.env.HINDSIGHT_BANK_ID_TEMPLATE = 'jianmu::{project}';
   return 'ready';
 }
@@ -88,7 +98,7 @@ function workspace({ bank, project }) {
   }
   if (project) {
     mapPathToBank[project] = 'jianmu::' + bank;
-    writeFileSync(process.env.HINDSIGHT_CONFIG, JSON.stringify({ mapPathToBank }));
+    writeFileSync(process.env.HINDSIGHT_CONFIG, JSON.stringify({ ...promptConfig, mapPathToBank }));
   } else {
     mkdirSync(root, { recursive: true });
   }
@@ -148,8 +158,7 @@ async function dispatch(method, input) {
   const core = workspace(input);
   switch (method) {
     case 'prompt':
-      if (input.query) await core.onPrompt(input.session, input.query);
-      return core.getInjection(input.session) || '';
+      return memoryPrompt(core, input);
     case 'retain':
       await core.onTranscript(input.session, input.turns, input.complete);
       return true;

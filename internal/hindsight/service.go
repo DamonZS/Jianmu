@@ -23,7 +23,7 @@ import (
 	"github.com/DamonZS/Jianmu/internal/proc"
 )
 
-//go:embed bridge.mjs package.json package-lock.json brand/*.png
+//go:embed bridge.mjs prompt.mjs package.json package-lock.json brand/*.png
 var files embed.FS
 
 var apiPort = "9078"
@@ -182,6 +182,7 @@ var agentLabels = strings.NewReplacer(
 	"Hindsight tools", "盘古记忆 tools",
 	"Hindsight runtime diagnostics", "盘古记忆 runtime diagnostics",
 	"Hindsight is still learning", "盘古记忆 is still learning",
+	"No synthesis is injected automatically in this configuration; call hindsight_reflect only when those pages are too shallow and deeper reasoning is needed.", "Use hindsight_reflect only for unresolved questions that need deeper reasoning.",
 	"retrieved by Hindsight", "retrieved by 盘古记忆",
 	`/from hindsight memory/i`, `/from hindsight memory|🧠\s*\**(?:jianmu\b|盘古记忆)/i`,
 )
@@ -295,9 +296,10 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, selected Model
 	defer modelServer.Close()
 	go modelServer.Serve(listener)
 	bridge, _ := files.ReadFile("bridge.mjs")
+	prompt, _ := files.ReadFile("prompt.mjs")
 	child, kill := context.WithCancel(context.WithoutCancel(ctx))
 	defer kill()
-	cmd := proc.CommandContext(child, node, "--input-type=module", "--eval", string(bridge))
+	cmd := proc.CommandContext(child, node, "--input-type=module", "--eval", string(prompt)+"\n"+string(bridge))
 	cmd.Dir, cmd.Env = dir, env
 	input, err := cmd.StdinPipe()
 	if err != nil {

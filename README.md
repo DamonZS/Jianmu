@@ -60,7 +60,7 @@ The gateway at `127.0.0.1:3425` speaks OpenAI Chat, OpenAI Responses, Anthropic 
 
 ## Pangu Memory
 
-Open **Library → Pangu Memory**. Agents can use memory in three ways, separately or together:
+Open **Library → Pangu Memory**. Pangu Memory 2.0 looks up relevant memories locally by default. Agents can use it in three ways, separately or together:
 
 | What you want | How to set it up |
 | :-- | :-- |
@@ -70,8 +70,10 @@ Open **Library → Pangu Memory**. Agents can use memory in three ways, separate
 
 **Try it across agents.** Give Claude Code and Codex the memory tools. Tell Claude Code, “Save this for this project only: write commit messages in Chinese and name the module on the first line.” Open the same project in Codex and ask, “Check project memory. How do we write commit messages here?” You can also save memories globally or for one agent only.
 
-- **Smart saving** is the default. Jianmu favors lower prices for learning, extraction, deduplication and automatic recall at the start of a session. It favors stronger models for consolidation, conflict resolution and deep reflection. If no prices are known, it uses recent speed measurements. Expand **Memory models** under **Conversation memory** to choose a model for each stage, pick one for all stages, or switch to **Automatic (fastest)**. Existing manual choices take priority. Your coding model stays the same.
-- **Learn incrementally.** When enabled, **Learn from conversations** periodically reads desktop sessions quiet for 30 minutes. Assistant-only updates no longer trigger another model call. For new user messages, Jianmu normally sends the previous turn and new content. Changing settings doesn't start a bulk read. Click **Read all pending** to catch up immediately.
+- **Reflect when needed.** Ordinary recall makes no extra generative model call. Questions about project conventions favor knowledge pages. Questions like “Why did we choose this architecture?” or requests to reconcile conflicting memories can trigger reflection when evidence is available. If reflection fails, Jianmu falls back to search results. You can still request reflection directly.
+- **Smart saving** favors lower prices for learning, extraction, deduplication and simple consolidation. Complex merges, conflicts, page updates and reflection favor stronger models. Knowledge pages use incremental edits when possible. With no prices, Jianmu uses recent speed measurements. Under **Memory models**, choose per stage, pick one for all stages or switch to **Automatic (fastest)**. Manual choices take priority. Your coding model stays the same.
+- **Check costs.** Open **Today's memory usage** next to **Conversation memory** for calls, input, output, cache hit rates and estimated costs by task and model. Calls without known prices are flagged separately. Extraction, tidying and reflection can still incur charges. Memories sent with a chat count toward the agent's input.
+- **Learn incrementally.** When enabled, **Learn from conversations** periodically reads desktop sessions quiet for 30 minutes. Assistant-only updates and greetings alone don't trigger a learning call. Jianmu normally sends the last exchange and new content, folding repeated logs and code while keeping approvals and corrections. Changing settings doesn't start a bulk read. Click **Read all pending** to catch up immediately.
 - **Find and organize memories.** Search by meaning across languages, check sources and correct facts. To retire a memory, click **Invalidate** and confirm. Restore it under **Table → Invalidated**. Optionally enable **Learn from conversations** to suggest memories from past sessions and **Tidy up every night** to merge duplicates and archive outdated notes.
 - **Check the evidence.** Use **Recall analyzer** to see which memories matched and **Reflect on memories** to ask a question and review the supporting evidence. Explore connections in the memory graph, knowledge pages and mental models.
 - **Manage content and activity.** Upload and search text, images, audio and video in **Document banks**. The local console has 21 views. Open **Memory tools** to review sessions, entity relationships, background tasks, audit logs and model requests.

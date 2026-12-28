@@ -21,6 +21,7 @@ var purposeKinds = func() map[string]PurposeKind {
 	add("Review", "review")
 	add("Compaction", "compact")
 	add("Memory", "memory_consolidation", "memgen", "memory")
+	add("Pangu Memory", "pangu_retain", "pangu_dedup", "pangu_consolidate", "pangu_page", "pangu_reflect", "pangu_learn", "pangu_tidy")
 	add("Title", "thread_title", "thread_title_reconsideration", "title_generation", "title")
 	add("Description", "thread_description")
 	add("Prediction", "composer_predictions")
