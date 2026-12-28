@@ -1694,16 +1694,28 @@ jianmu.plugin("library", (ctx) => {
     let line = offLine;
     let err = false;
     if (h.on) {
-      if (h.state === "starting") line = t("Jianmu is starting conversation memory…");
-      else if (h.state === "ready") {
+      if (h.state === "starting") {
+        const stage = {
+          node: "Setting up Node.js for conversation memory…",
+          uvx: "Setting up uvx for conversation memory…",
+          python: "Setting up Python for conversation memory…",
+          runtime: "Downloading the local memory runtime…",
+          models: "Downloading the local memory model…",
+          startup: "Starting the local memory service…",
+        }[h.stage];
+        line = t(stage || "Jianmu is starting conversation memory…");
+        if (stage && typeof h.percent === "number") line = t("{stage} · {p}%", { stage: line, p: Math.round(h.percent) });
+      } else if (h.state === "ready") {
         const connected = state.agents.filter((agent) => (agent.wired || agent.added) && !agent.drift && !isHidden(agent));
         line = connected.length ? t("Connected to Jianmu: {agents}", { agents: connected.map((agent) => agent.name).join(", ") }) : t("Conversation memory is ready");
       } else if (h.state === "degraded") {
         const why = {
-          node: "Node.js isn't installed",
-          uvx: "uvx isn't installed",
+          node: "Node.js couldn't be installed",
+          uvx: "uvx couldn't be installed",
+          python: "Python couldn't be installed",
           model: "No model is available",
-          runtime: "The runtime couldn't start",
+          runtime: "The local memory runtime couldn't be downloaded",
+          models: "The local memory model couldn't be downloaded",
           startup: "The local memory service couldn't start",
           timeout: "The local memory service timed out during startup",
           port: "Port 9078 is in use",
@@ -1726,7 +1738,7 @@ jianmu.plugin("library", (ctx) => {
       ...models.map((m) => ({ v: m.id, name: m.name || m.id, note: m.providerName || "", literalName: true }))],
     h.model || "", (v) => v !== (h.model || "") && hsChange(h.on, v), "Model", "", "left", false, models.length > 8 ? "Search models" : ""));
     if (!h.model) pick.title = h.auto ? t("Fastest available model: {model}", { model: modelName(h.auto) }) : t("No models");
-    if (err && ["startup", "timeout", "port", "daemon"].includes(h.problem)) {
+    if (err && ["node", "uvx", "python", "runtime", "models", "startup", "timeout", "port", "daemon"].includes(h.problem)) {
       acts.append(button(t("Try again"), "action lib-memory-retry", (_, retry) => {
         retry.disabled = true;
         hsChange(true, h.model || "");

@@ -75,7 +75,9 @@ Open **Library → Pangu Memory**. Agents can use memory in three ways, separate
 - **Check the evidence.** Use **Recall analyzer** to see which memories matched and **Reflect on memories** to ask a question and review the supporting evidence. Explore connections in the memory graph, knowledge pages and mental models.
 - **Manage content and activity.** Upload and search text, images, audio and video in **Document banks**. The local console has 21 views. Open **Memory tools** to review sessions, entity relationships, background tasks, audit logs and model requests.
 
-Conversation memory needs Node.js 22+, npm, `uvx`, a provider configured in Jianmu and an internet connection for the initial downloads. Memory banks are stored locally. Extraction, reflection and knowledge page updates may send relevant content to the selected provider and incur charges.
+Configure a working text model and stay online for the first start. Jianmu prepares the runtime and local models automatically. You don't need to install Node.js, npm, uv or Python yourself. Allow several minutes and several GB of disk space. Follow progress in **Conversation memory**. **Try again** reuses verified components and resumes model downloads. The China mirror switch on the Plugins page puts those mirrors first.
+
+Memory banks are stored locally. Extraction, reflection and knowledge page updates may send relevant content to the selected provider and incur charges.
 
 ## Build from source
 

@@ -181,7 +181,7 @@ func TestConsoleUpdatesExistingUIOffline(t *testing.T) {
 	body := consoleArchive(t, map[string]string{
 		"package/standalone/.next/server/route-cache/APP_PAGE/id/$/zh-CN/dashboard.html": `<title>Hindsight Control Plane</title>`,
 	})
-	if err := extractConsole(bytes.NewReader(body), dir); err != nil {
+	if err := extractPackage(bytes.NewReader(body), dir, "package/standalone/"); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv(testenv.Marker, t.TempDir())

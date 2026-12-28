@@ -21,6 +21,7 @@ type ConsoleView struct {
 type controlPlane struct {
 	mu   sync.Mutex
 	ctx  context.Context
+	node string
 	view ConsoleView
 	done chan struct{}
 }
@@ -73,7 +74,7 @@ func (console *controlPlane) run(done chan struct{}) {
 	url := "http://localhost:" + port
 	ctx, stop := context.WithCancel(console.ctx)
 	defer stop()
-	cmd := proc.CommandContext(ctx, proc.FindTool("node"), "--dns-result-order=ipv4first", "server.js")
+	cmd := proc.CommandContext(ctx, console.node, "--dns-result-order=ipv4first", "server.js")
 	cmd.Dir = dir
 	for _, field := range os.Environ() {
 		if !strings.HasPrefix(strings.ToUpper(field), "HINDSIGHT_") {

@@ -16,9 +16,12 @@ import (
 	pathpkg "path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/DamonZS/Jianmu/internal/appdir"
+	"github.com/DamonZS/Jianmu/internal/netproxy"
 	"github.com/DamonZS/Jianmu/internal/proc"
+	"github.com/DamonZS/Jianmu/internal/source"
 )
 
 const (
@@ -172,33 +175,59 @@ func consoleFilesReady(dir string) bool {
 }
 
 func downloadConsole(ctx context.Context, dir string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, consoleBase, nil)
+	data, err := npmArchive(ctx, consoleBase, consoleSum, consoleMaxSize)
 	if err != nil {
 		return err
+	}
+	return extractPackage(bytes.NewReader(data), dir, "package/standalone/")
+}
+
+func npmArchive(ctx context.Context, url, sum string, limit int64) ([]byte, error) {
+	urls := []string{url}
+	if path, ok := strings.CutPrefix(url, "https://registry.npmjs.org/"); ok {
+		urls = orderedSources(url, source.NPMMirror+"/"+path)
+	}
+	var err error
+	for _, address := range urls {
+		var data []byte
+		data, err = fetchArchive(ctx, address, sum, limit)
+		if err == nil || ctx.Err() != nil {
+			return data, err
+		}
+	}
+	return nil, err
+}
+
+func fetchArchive(ctx context.Context, url, want string, limit int64) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(netproxy.Downloads(ctx), 75*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
 	}
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("downloading Hindsight console %s: %s", consoleVersion, res.Status)
+		return nil, fmt.Errorf("downloading memory package: %s", res.Status)
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, consoleMaxSize+1))
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if len(data) > consoleMaxSize {
-		return fmt.Errorf("Hindsight console %s is larger than %d bytes", consoleVersion, consoleMaxSize)
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("memory package exceeds %d bytes", limit)
 	}
 	sum := sha512.Sum512(data)
-	if got := base64.StdEncoding.EncodeToString(sum[:]); got != consoleSum {
-		return fmt.Errorf("Hindsight console %s has sha512 %s, not %s", consoleVersion, got, consoleSum)
+	if base64.StdEncoding.EncodeToString(sum[:]) != want {
+		return nil, errors.New("memory package checksum mismatch")
 	}
-	return extractConsole(bytes.NewReader(data), dir)
+	return data, nil
 }
 
-func extractConsole(r io.Reader, dir string) error {
+func extractPackage(r io.Reader, dir, prefix string) error {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return err
@@ -218,7 +247,7 @@ func extractConsole(r io.Reader, dir string) error {
 		if err != nil {
 			return err
 		}
-		rel, ok := consolePath(h.Name)
+		rel, ok := packagePath(h.Name, prefix)
 		if !ok {
 			continue
 		}
@@ -251,12 +280,12 @@ func extractConsole(r io.Reader, dir string) error {
 	}
 }
 
-func consolePath(name string) (string, bool) {
+func packagePath(name, prefix string) (string, bool) {
 	name = strings.TrimPrefix(name, "./")
-	if !strings.HasPrefix(name, "package/standalone/") {
+	rel, ok := strings.CutPrefix(name, prefix)
+	if !ok {
 		return "", false
 	}
-	rel := strings.TrimPrefix(name, "package/standalone/")
 	clean := pathpkg.Clean(rel)
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || pathpkg.IsAbs(clean) {
 		return "", false

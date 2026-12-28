@@ -15,7 +15,7 @@ const mapPathToBank = Object.create(null);
 const instanceName = 'jianmu-' + createHash('sha256').update(homedir()).digest('hex').slice(0, 16);
 let server;
 
-async function start({ url, model, port }) {
+async function start({ url, model, port, embedding, reranker }) {
   process.env.HINDSIGHT_EMBED_DAEMON_STARTUP_TIMEOUT = '420';
   const local = new HindsightServer({
     profile: 'jianmu', port: Number(port), embedVersion: '1.4.1', readyTimeoutMs: 180000,
@@ -25,6 +25,8 @@ async function start({ url, model, port }) {
       HINDSIGHT_API_DATABASE_URL: `pg0://${instanceName}?data_dir=` + encodeURIComponent(join(homedir(), 'database')),
       HINDSIGHT_API_HOST: '127.0.0.1',
       HINDSIGHT_API_ENABLE_BANK_LLM_HEALTH: 'true',
+      HINDSIGHT_API_EMBEDDINGS_LOCAL_MODEL: embedding,
+      HINDSIGHT_API_RERANKER_LOCAL_MODEL: reranker,
       HINDSIGHT_API_KB_EMBEDDINGS_PROVIDER: process.env.HINDSIGHT_API_KB_EMBEDDINGS_PROVIDER || 'local',
     },
   });

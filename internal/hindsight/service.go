@@ -165,19 +165,12 @@ func launch(parent context.Context, handler ModelHandler, cfg Config, model stri
 }
 
 func stage(ctx context.Context, dir string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	lock, _ := files.ReadFile("package-lock.json")
+	if err := installRuntime(ctx, dir, lock); err != nil {
 		return err
 	}
-	lock, _ := files.ReadFile("package-lock.json")
-	installed, _ := os.ReadFile(filepath.Join(dir, ".installed"))
 	dist := filepath.Join(dir, "node_modules", "@vectorize-io", "hindsight-coding-agents", "dist")
-	source := filepath.Join(dist, "dsh.js")
-	if _, err := os.Stat(source); err != nil || !bytes.Equal(installed, lock) {
-		if err := installRuntime(ctx, dir, lock); err != nil {
-			return err
-		}
-	}
-	data, err := os.ReadFile(source)
+	data, err := os.ReadFile(filepath.Join(dist, "dsh.js"))
 	if err != nil {
 		return err
 	}
@@ -196,31 +189,48 @@ var agentLabels = strings.NewReplacer(
 	`/from hindsight memory/i`, `/from hindsight memory|🧠\s*\**(?:jianmu\b|盘古记忆)/i`,
 )
 
+var runtimeEntries = map[string][]pinnedFile{
+	"node_modules/@vectorize-io/hindsight-all": {
+		{"dist/index.js", 9185, "df2c3734f1e64e984287e2719acbeeea907ca46f1802f2cc0f78dc4a89ddfffb"},
+		{"package.json", 1350, "e36f9208facb8416f00d7bd509f78d892fc4b4972271b4861d1fa6a5d7169e69"},
+	},
+	"node_modules/@vectorize-io/hindsight-coding-agents": {
+		{"dist/dsh.js", 822209, "e39664c250c48d874a0dae5cfd93eb175559cdac51d6ffe5c1c8f23c2e96e899"},
+		{"package.json", 5116, "10fa2506cfdbcb94b6098fd27f7f157ffb24bb779a26f06fc33fd79259595834"},
+	},
+}
+
 func installRuntime(ctx context.Context, dir string, lock []byte) error {
-	if proc.Isolated() {
-		return errors.New("Hindsight runtime installation disabled in the test sandbox")
+	var manifest struct {
+		Packages map[string]struct{ Resolved, Integrity string }
 	}
-	for _, name := range []string{"package.json", "package-lock.json"} {
-		content, err := files.ReadFile(name)
+	if err := json.Unmarshal(lock, &manifest); err != nil {
+		return err
+	}
+	for name, entries := range runtimeEntries {
+		target := filepath.Join(dir, name)
+		if filesMatch(target, entries) {
+			continue
+		}
+		if proc.Isolated() {
+			return errors.New("memory runtime installation disabled in the test sandbox")
+		}
+		pkg := manifest.Packages[name]
+		content, err := npmArchive(ctx, pkg.Resolved, strings.TrimPrefix(pkg.Integrity, "sha512-"), 32<<20)
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(dir, name), content, 0o600); err != nil {
+		if err := os.MkdirAll(target, 0o700); err != nil {
 			return err
 		}
+		if err := extractPackage(bytes.NewReader(content), target, "package/"); err != nil {
+			return err
+		}
+		if !filesMatch(target, entries) {
+			return errors.New("memory runtime files do not match package")
+		}
 	}
-	npm := proc.FindTool("npm")
-	if npm == "" {
-		return errors.New("npm required")
-	}
-	install, cancel := context.WithTimeout(ctx, 3*time.Minute)
-	defer cancel()
-	cmd := proc.CommandContext(install, npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund")
-	cmd.Dir = dir
-	if err := cmd.Run(); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, ".installed"), lock, 0o600)
+	return nil
 }
 
 type pipe struct {
@@ -248,19 +258,34 @@ func environment(home, uvx string) []string {
 }
 
 func serve(ctx context.Context, handler ModelHandler, cfg Config, model string) string {
-	node := proc.FindTool("node")
+	dir := appdir.Join(appdir.Cache(), "hindsight")
+	home := appdir.Join(appdir.Config(), "hindsight")
+	if os.MkdirAll(home, 0o700) != nil || os.MkdirAll(dir, 0o700) != nil {
+		return "runtime"
+	}
+	node := cfg.tool(ctx, dir, "node")
 	if node == "" {
 		return "node"
 	}
-	uvx := proc.FindTool("uvx")
+	uvx := cfg.tool(ctx, dir, "uvx")
 	if uvx == "" {
 		return "uvx"
 	}
-	dir := appdir.Join(appdir.Cache(), "hindsight")
-	home := appdir.Join(appdir.Config(), "hindsight")
-	if os.MkdirAll(home, 0o700) != nil || stage(ctx, dir) != nil {
+	cfg.preparing("runtime", nil)
+	if stage(ctx, dir) != nil {
 		return "runtime"
 	}
+	cfg.preparing("python", nil)
+	env := preparePython(ctx, dir, uvx, environment(home, uvx))
+	if env == nil {
+		return "python"
+	}
+	cfg.preparing("models", nil)
+	models := cfg.prepareModels(ctx, dir, home, startupModels, orderedSources("https://huggingface.co", "https://hf-mirror.com"))
+	if models == nil {
+		return "models"
+	}
+	cfg.preparing("startup", nil)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return "gateway"
@@ -272,7 +297,7 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, model string) 
 	child, kill := context.WithCancel(context.WithoutCancel(ctx))
 	defer kill()
 	cmd := proc.CommandContext(child, node, "--input-type=module", "--eval", string(bridge))
-	cmd.Dir, cmd.Env = dir, environment(home, uvx)
+	cmd.Dir, cmd.Env = dir, env
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		return "runtime"
@@ -291,7 +316,8 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, model string) 
 	start, cancel := context.WithTimeout(ctx, 8*time.Minute)
 	defer cancel()
 	var state string
-	params := map[string]string{"model": model, "url": "http://" + listener.Addr().String() + "/v1", "port": apiPort}
+	params := map[string]string{"model": model, "url": "http://" + listener.Addr().String() + "/v1", "port": apiPort,
+		"embedding": models[0], "reranker": models[1]}
 	if err := client.call(start, "start", params, &state); errors.Is(err, context.DeadlineExceeded) {
 		return "timeout"
 	} else if err != nil {
@@ -306,6 +332,7 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, model string) 
 	}
 	consoleCtx, stopConsole := context.WithCancel(ctx)
 	client.console.ctx = consoleCtx
+	client.console.node = node
 	defer func() {
 		stopConsole()
 		client.console.wait()

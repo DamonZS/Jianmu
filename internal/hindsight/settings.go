@@ -20,8 +20,20 @@ type Config struct {
 
 type View struct {
 	Config
-	State   string `json:"state"`
-	Problem string `json:"problem,omitempty"`
+	State    string `json:"state"`
+	Problem  string `json:"problem,omitempty"`
+	Stage    string `json:"stage,omitempty"`
+	Percent  *int   `json:"percent,omitempty"`
+	progress *downloadProgress
+}
+
+type downloadProgress struct {
+	before, total int64
+	current       atomic.Int64
+}
+
+func (cfg Config) preparing(stage string, progress *downloadProgress) {
+	status.Store(&View{Config: cfg, State: "starting", Stage: stage, progress: progress})
 }
 
 var status atomic.Pointer[View]
@@ -59,7 +71,12 @@ func Read() (View, error) {
 	if current.Config != cfg {
 		return View{Config: cfg, State: "starting"}, nil
 	}
-	return *current, nil
+	view := *current
+	if progress := view.progress; progress != nil {
+		percent := int(min(100, (progress.before+progress.current.Load())*100/progress.total))
+		view.Percent = &percent
+	}
+	return view, nil
 }
 
 func Save(cfg Config) error {

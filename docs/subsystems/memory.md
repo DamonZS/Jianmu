@@ -123,9 +123,11 @@ Hindsight processing; neither store is deleted.
 `GET /api/memory/hindsight` and `POST` with
 `{on,model}` expose the saved choice, `auto`, `state` and a fixed `problem`
 code on failure. `hindsight.json` beside `memory.json` holds only the choice.
-**Try again** resubmits the current choice after a startup error, timeout,
-port conflict or unresponsive service. This skips the one-minute retry delay
-without restarting an already running service.
+During `starting`, `stage` identifies `node`, `uvx`, `runtime`, `python`,
+`models` or `startup`. Optional `percent` counts downloaded bytes for the
+current stage, not overall installation time. **Try again** after a setup
+or startup failure resubmits the current choice and skips the one-minute
+retry delay without restarting an already running service.
 
 For a local user's turn, [scoped recall](../../internal/memory/pangu.go)
 reads active global, current project and current agent memories. It adds
@@ -169,12 +171,24 @@ When updating the console package, check the header's two logo crops, the
 mobile repository link, the yearly review and the invalidate/restore dialog.
 
 The process listening for the gateway owns [the service](../../internal/hindsight/service.go).
-It needs Node.js 22+, npm and uvx (uv) on PATH. The first start uses the
-embedded npm lockfile to install `@vectorize-io/hindsight-coding-agents`
-0.10.1 and `@vectorize-io/hindsight-all` 1.4.1 into the application cache.
-The latter starts `hindsight-embed` 1.4.1, which downloads its API, embedded
-PostgreSQL and local embedding/reranking model dependencies. Allow several
-minutes and disk space for these downloads. The loopback service uses port
+After a text model is available, it checks for Node.js 22+ and uvx and
+[downloads missing tools](../../internal/hindsight/tools.go) into the
+application cache. The console uses that same Node executable. The two
+bundled npm lockfile entries are unpacked directly after SHA-512 verification;
+no npm or install scripts run. Keep the runtime entry hashes in sync with
+the lockfile. No system PATH, Python installation or agent config is edited.
+
+[Python setup](../../internal/hindsight/python.go) first checks upgrades for a
+working offline uv environment. New installs use private uv and managed Python
+directories (3.11 x64 on Windows to avoid the Python 3.12 WMI probe, 3.12
+elsewhere). It prepares `hindsight-embed` and `hindsight-api` 1.4.1 before
+the service startup deadline. [Startup models](../../internal/hindsight/models.go)
+use the original embedding and reranking weights from a matching local
+snapshot or verified, resumable downloads. Only these two model paths are
+overridden; document embedding is still separate. The Plugins mirror switch
+puts domestic sources first, with fallback in either direction. Initial setup
+can take several minutes and several GB. Offline restart still needs access
+to the configured inference provider. The loopback service uses port
 9078 and a private home under `hindsight` in the configuration directory.
 Before restarting its profile the bridge checks `/health/live` and waits for
 the old listener to go away. During use, a failed `/health` readiness check

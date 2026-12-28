@@ -55,15 +55,23 @@ function server(lang, mem, dist, hs, sent, lib = library, agents = []) {
         hs.on = body.on;
         hs.model = body.model;
         hs.state = body.on ? (hs.afterOn || "starting") : "off";
+        delete hs.stage;
+        delete hs.percent;
         if (body.on && hs.state === "degraded") hs.problem = hs.onProblem || "node";
         else delete hs.problem;
         hs.gets = 0;
       } else if (hs.on) {
         hs.gets = (hs.gets || 0) + 1;
-        if (hs.state === "starting" && hs.gets >= (hs.readyAfter || 1)) hs.state = "ready";
+        if (hs.state === "starting" && hs.gets >= (hs.readyAfter || 1)) {
+          hs.state = "ready";
+          delete hs.stage;
+          delete hs.percent;
+        }
       }
       const out = { on: hs.on, model: hs.model, state: hs.state, auto: hs.auto };
       if (hs.problem) out.problem = hs.problem;
+      if (hs.state === "starting" && hs.stage) out.stage = hs.stage;
+      if (hs.state === "starting" && typeof hs.percent === "number") out.percent = hs.percent;
       return route.fulfill({ json: out });
     }
     if (url.pathname === "/api/memory/distill") return route.fulfill({ json: dist });
@@ -150,10 +158,12 @@ const words = {
 };
 
 const problems = {
-  node: "Node.js isn't installed",
-  uvx: "uvx isn't installed",
+  node: "Node.js couldn't be installed",
+  uvx: "uvx couldn't be installed",
+  python: "Python couldn't be installed",
   model: "No model is available",
-  runtime: "The runtime couldn't start",
+  runtime: "The local memory runtime couldn't be downloaded",
+  models: "The local memory model couldn't be downloaded",
   startup: "The local memory service couldn't start",
   timeout: "The local memory service timed out during startup",
   port: "Port 9078 is in use",
@@ -162,6 +172,17 @@ const problems = {
   write: "Writing a memory failed",
   gateway: "The gateway isn't available",
 };
+
+const stages = {
+  node: "Setting up Node.js for conversation memory…",
+  uvx: "Setting up uvx for conversation memory…",
+  python: "Setting up Python for conversation memory…",
+  runtime: "Downloading the local memory runtime…",
+  models: "Downloading the local memory model…",
+  startup: "Starting the local memory service…",
+};
+
+const retryable = ["node", "uvx", "python", "runtime", "models", "startup", "timeout", "port", "daemon"];
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   test(engine + ": applying Pangu tools changes only the selected agents, not chat or instruction routing", async (t) => {
@@ -418,6 +439,60 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     assert.deepEqual(errors, []);
   });
 
+  test(engine + ": first start shows each setup stage and its percent while conversation memory starts", async (t) => {
+    assert(["chromium", "webkit"].includes(engine), "BROWSER must be chromium or webkit");
+    const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
+    const errors = [];
+    t.after(async () => {
+      if (errors.length) console.log(errors);
+      await browser.close();
+    });
+    const ctx = await browser.newContext({ viewport: { width: 420, height: 860 }, reducedMotion: "reduce" });
+    await ctx.addInitScript(() => { try { localStorage.setItem("jianmu.libTab", "memory"); } catch {} });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(5000);
+    page.setDefaultNavigationTimeout(60000);
+    page.on("pageerror", (e) => errors.push(e.message));
+    const sent = [];
+    const hs = hindsight({ on: true, state: "starting", stage: "node", percent: 0, readyAfter: 999 });
+    await page.route("**/*", server("en", memories(), distill(), hs, sent));
+    const row = page.locator(`${view} .lib-memhindsight`);
+    const open = async () => {
+      await page.goto("http://jianmu.test/");
+      await page.locator('button[data-view="library"]').click();
+      await row.locator(".sub").waitFor();
+    };
+    const fits = async (what) => {
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${what} scrolls sideways`);
+    };
+    await open();
+    assert.equal(await row.locator(".sub").textContent(), stages.node + " · 0%");
+    await fits("the first stage");
+    for (const [name, line] of Object.entries(stages)) {
+      if (name === "node") continue;
+      hs.stage = name;
+      if (name === "models") hs.percent = 42;
+      else delete hs.percent;
+      await open();
+      assert.equal(await row.locator(".sub").textContent(), line + (name === "models" ? " · 42%" : ""), name);
+      await fits(name);
+    }
+    hs.stage = "models";
+    hs.percent = 80;
+    await page.waitForFunction((expected) => document.querySelector("#view-library .lib-memhindsight .sub")?.textContent === expected,
+      stages.models + " · 80%", { timeout: 8000 });
+    delete hs.percent;
+    await page.waitForFunction((expected) => document.querySelector("#view-library .lib-memhindsight .sub")?.textContent === expected,
+      stages.models, { timeout: 8000 });
+    delete hs.stage;
+    await page.waitForFunction((expected) => document.querySelector("#view-library .lib-memhindsight .sub")?.textContent === expected,
+      words.en.starting, { timeout: 8000 });
+    hs.state = "ready";
+    await row.locator(".sub", { hasText: words.en.ready }).waitFor({ timeout: 8000 });
+    await ctx.close();
+    assert.deepEqual(errors, []);
+  });
+
   test(engine + ": Hindsight degrades with a clear reason, polls while degraded, and keeps an open memory edit", async (t) => {
     assert(["chromium", "webkit"].includes(engine), "BROWSER must be chromium or webkit");
     const browser = await (engine === "webkit" ? webkit.launch() : chromium.launch({ channel: "chromium" }));
@@ -450,11 +525,13 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(text, words.en.degraded.replace("{problem}", why), problem + ": " + text);
       assert.equal(await row.locator("button.lib-switch").getAttribute("aria-checked"), "true");
       assert.equal(await row.locator(".lib-hsmodel").count(), 1, problem + ": no model picker");
+      assert.match(await row.locator(".lib-hsmodel").textContent(), /Model One/, problem + ": model was not kept");
       const retry = row.locator(".lib-memory-retry");
-      if (["startup", "timeout", "port", "daemon"].includes(problem)) {
+      if (retryable.includes(problem)) {
         await retry.click();
         await row.locator(".sub", { hasText: words.en.ready }).waitFor({ timeout: 8000 });
         assert.deepEqual(sent.findLast(item => item.path === "/api/memory/hindsight")?.body, { on: true, model: "dt/m1" });
+        assert.match(await row.locator(".lib-hsmodel").textContent(), /Model One/, problem + ": model was not kept");
       }
       assert.equal(await retry.count(), 0);
       await ctx.close();

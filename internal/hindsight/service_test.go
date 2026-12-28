@@ -2,7 +2,9 @@ package hindsight
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/rpc/jsonrpc"
 	"os"
@@ -18,13 +20,6 @@ import (
 func TestAgentCreditOnCachedInstall(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv(testenv.Marker, dir)
-	lock, err := files.ReadFile("package-lock.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ".installed"), lock, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	dist := filepath.Join(dir, "node_modules", "@vectorize-io", "hindsight-coding-agents", "dist")
 	if err := os.MkdirAll(dist, 0o700); err != nil {
 		t.Fatal(err)
@@ -36,6 +31,11 @@ const refresh = "5 Hindsight pages cover this project: search them (hindsight_se
 	upstream := filepath.Join(dist, "dsh.js")
 	if err := os.WriteFile(upstream, []byte(original), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	previous := runtimeEntries
+	t.Cleanup(func() { runtimeEntries = previous })
+	runtimeEntries = map[string][]pinnedFile{
+		"node_modules/@vectorize-io/hindsight-coding-agents": {{"dist/dsh.js", int64(len(original)), fmt.Sprintf("%x", sha256.Sum256([]byte(original)))}},
 	}
 	if err := stage(t.Context(), dir); err != nil {
 		t.Fatal(err)
