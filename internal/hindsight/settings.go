@@ -21,6 +21,7 @@ type Config struct {
 	ExtractModel     string `json:"extractModel,omitempty"`
 	ConsolidateModel string `json:"consolidateModel,omitempty"`
 	ReflectModel     string `json:"reflectModel,omitempty"`
+	LocalDecision    bool   `json:"localDecision,omitempty"`
 }
 
 type Models struct {
@@ -48,11 +49,12 @@ func (cfg Config) Models(automatic func() Models) Models {
 
 type View struct {
 	Config
-	State    string `json:"state"`
-	Problem  string `json:"problem,omitempty"`
-	Stage    string `json:"stage,omitempty"`
-	Percent  *int   `json:"percent,omitempty"`
-	progress *downloadProgress
+	State         string `json:"state"`
+	Problem       string `json:"problem,omitempty"`
+	Stage         string `json:"stage,omitempty"`
+	Percent       *int   `json:"percent,omitempty"`
+	DecisionState string `json:"decisionState,omitempty"`
+	progress      *downloadProgress
 }
 
 type downloadProgress struct {
@@ -100,6 +102,9 @@ func Read() (View, error) {
 		return View{Config: cfg, State: "starting"}, nil
 	}
 	view := *current
+	if client := Current(); cfg.LocalDecision && client != nil && client.cfg == cfg {
+		view.DecisionState = client.decision.state()
+	}
 	if progress := view.progress; progress != nil {
 		percent := int(min(100, (progress.before+progress.current.Load())*100/progress.total))
 		view.Percent = &percent

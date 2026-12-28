@@ -31,6 +31,7 @@ function distill() {
 function hindsight(extra = {}) {
   return {
     on: true, model: "", fastest: false, extractModel: "", consolidateModel: "", reflectModel: "",
+    localDecision: false,
     state: "ready", auto: "dt/small", autoExtract: "dt/small", autoConsolidate: "dt/small", autoReflect: "dt/small",
     ...extra,
   };
@@ -82,6 +83,10 @@ function server(lang, mem, dist, hs, sent, lib = library, agents = []) {
         hs.extractModel = body.extractModel || "";
         hs.consolidateModel = body.consolidateModel || "";
         hs.reflectModel = body.reflectModel || "";
+        hs.localDecision = !!body.localDecision;
+        if (body.localDecision) hs.decisionState = hs.decisionOn || "starting";
+        else delete hs.decisionState;
+        hs.decisionGets = 0;
         hs.state = body.on ? (hs.afterOn || "starting") : "off";
         delete hs.stage;
         delete hs.percent;
@@ -95,14 +100,20 @@ function server(lang, mem, dist, hs, sent, lib = library, agents = []) {
           delete hs.stage;
           delete hs.percent;
         }
+        if (hs.localDecision && hs.decisionState === "starting") {
+          hs.decisionGets = (hs.decisionGets || 0) + 1;
+          if (hs.decisionGets >= (hs.decisionReadyAfter || 1)) hs.decisionState = hs.decisionAfter || "ready";
+        }
       }
       const out = {
         on: hs.on, model: hs.model, fastest: !!hs.fastest,
         extractModel: hs.extractModel || "", consolidateModel: hs.consolidateModel || "", reflectModel: hs.reflectModel || "",
+        localDecision: !!hs.localDecision,
         state: hs.state, auto: hs.auto,
         autoExtract: hs.autoExtract || hs.auto, autoConsolidate: hs.autoConsolidate || hs.auto, autoReflect: hs.autoReflect || hs.auto,
       };
       if (hs.problem) out.problem = hs.problem;
+      if (hs.decisionState) out.decisionState = hs.decisionState;
       if (hs.state === "starting" && hs.stage) out.stage = hs.stage;
       if (hs.state === "starting" && typeof hs.percent === "number") out.percent = hs.percent;
       return route.fulfill({ json: out });
@@ -156,6 +167,11 @@ const words = {
     extract: "Extraction, deduplication and light consolidation",
     merge: "Consolidation and conflicts",
     reflect: "Deep reflection",
+    ld: "Local decision model",
+    ldNote: "Runs the decision model on this computer with Docker and NVIDIA. Downloads the model when turned on. If the local model is unavailable, local rules are used instead of a cloud decision model.",
+    ldStarting: "Starting the local decision model…",
+    ldReady: "Local decision model is ready",
+    ldFallback: "The local decision model isn't available. Using local rules instead of a cloud decision model.",
     usage: "Today's memory usage",
     recall: "Local recall",
     autoReflect: "Auto reflection",
@@ -173,6 +189,11 @@ const words = {
     extract: "提取、去重与轻量整合",
     merge: "整合与冲突判断",
     reflect: "深度反思",
+    ld: "本地决策模型",
+    ldNote: "使用本机的 Docker 和 NVIDIA 运行决策模型，开启时会下载模型。本机模型不可用时使用本地规则，不转到云端决策模型。",
+    ldStarting: "正在启动本地决策模型…",
+    ldReady: "本地决策模型已就绪",
+    ldFallback: "本机决策模型不可用，使用本地规则，不转到云端决策模型。",
     usage: "今日记忆用量",
     recall: "本地召回",
     autoReflect: "自动反思",
@@ -189,6 +210,11 @@ const words = {
     extract: "擷取、去重與輕量整合",
     merge: "整合與衝突判斷",
     reflect: "深度反思",
+    ld: "本機決策模型",
+    ldNote: "使用本機的 Docker 和 NVIDIA 執行決策模型，開啟時會下載模型。本機模型無法使用時使用本機規則，不轉到雲端決策模型。",
+    ldStarting: "正在啟動本機決策模型…",
+    ldReady: "本機決策模型已就緒",
+    ldFallback: "本機決策模型無法使用，使用本機規則，不轉到雲端決策模型。",
     usage: "今日記憶用量",
     recall: "本機召回",
     autoReflect: "自動反思",
@@ -205,6 +231,11 @@ const words = {
     extract: "抽出・重複排除・軽量統合",
     merge: "統合と競合判定",
     reflect: "深いリフレクション",
+    ld: "ローカル判定モデル",
+    ldNote: "このコンピューターの Docker と NVIDIA で判定モデルを実行します。オンにするとモデルをダウンロードします。ローカルモデルを利用できない場合は、クラウドの判定モデルではなくローカルルールを使用します。",
+    ldStarting: "ローカル判定モデルを起動しています…",
+    ldReady: "ローカル判定モデルの準備ができました",
+    ldFallback: "ローカル判定モデルを利用できないため、クラウドの判定モデルではなくローカルルールを使用しています。",
     usage: "今日のメモリ使用量",
     recall: "ローカル想起",
     autoReflect: "自動リフレクション",
@@ -221,6 +252,11 @@ const words = {
     extract: "Extraktion, Deduplizierung und leichte Zusammenführung",
     merge: "Zusammenführung und Konflikte",
     reflect: "Tiefe Reflexion",
+    ld: "Lokales Entscheidungsmodell",
+    ldNote: "Führt das Entscheidungsmodell auf diesem Computer mit Docker und NVIDIA aus. Beim Einschalten wird das Modell heruntergeladen. Wenn das lokale Modell nicht verfügbar ist, werden lokale Regeln statt eines Cloud-Entscheidungsmodells verwendet.",
+    ldStarting: "Das lokale Entscheidungsmodell wird gestartet…",
+    ldReady: "Das lokale Entscheidungsmodell ist bereit",
+    ldFallback: "Das lokale Entscheidungsmodell ist nicht verfügbar. Statt eines Cloud-Entscheidungsmodells werden lokale Regeln verwendet.",
     usage: "Heutige Speichernutzung",
     recall: "Lokaler Abruf",
     autoReflect: "Automatische Reflexion",
@@ -384,7 +420,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         };
         const row = page.locator(`${view} .lib-memhindsight`);
         const picker = row.locator(".lib-hsmodel");
-        const sw = row.locator("button.lib-switch");
+        const sw = row.locator(".lib-acts > button.lib-switch");
         const more = row.locator("details.lib-hsmodelmore");
         const fits = async () => {
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "the page scrolls sideways");
@@ -432,12 +468,27 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.deepEqual(sent.at(-1), { path: "/api/memory/hindsight", body: { on: false, model: "dt/m1" } });
 
         await sw.click();
-        await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight button.lib-switch")?.getAttribute("aria-checked") === "true");
+        await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight > .lib-acts > button.lib-switch")?.getAttribute("aria-checked") === "true");
         assert.deepEqual(sent.at(-1), { path: "/api/memory/hindsight", body: { on: true, model: "dt/m1" } });
         await row.locator(".sub", { hasText: w.starting }).waitFor();
         await row.locator(".sub", { hasText: w.ready }).waitFor({ timeout: 8000 });
         assert.equal(await row.locator(".sub.err").count(), 0, "a healthy row is not an error");
         assert.equal(await row.locator(".lib-hsmode.on").count(), 2, "local recall and auto reflection are on");
+        const decision = more.locator(".lib-hsdecision");
+        const local = decision.locator("button.lib-switch");
+        assert.equal(await local.getAttribute("aria-label"), w.ld);
+        assert.equal(await decision.locator(".lib-hsdecisionnote").textContent(), w.ldNote);
+        hs.afterOn = "ready";
+        hs.decisionAfter = lang === "zh" ? "fallback" : "ready";
+        await local.click();
+        await decision.locator(".lib-hsdecisionstate", { hasText: w.ldStarting }).waitFor();
+        assert.deepEqual(sent.at(-1).body, { on: true, model: "dt/m1", localDecision: true });
+        await decision.locator(".lib-hsdecisionstate", { hasText: hs.decisionAfter === "ready" ? w.ldReady : w.ldFallback }).waitFor({ timeout: 8000 });
+        assert.equal(await decision.locator(".lib-hsdecisionnote").count(), 0);
+        await local.click();
+        await decision.locator(".lib-hsdecisionnote").waitFor();
+        assert.deepEqual(sent.at(-1).body, { on: true, model: "dt/m1", localDecision: false });
+        delete hs.afterOn;
         await fits();
 
         const search = page.locator(`${view} input.lib-memq`);
@@ -461,7 +512,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await picker.textContent(), w.smart);
 
         await sw.click();
-        await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight button.lib-switch")?.getAttribute("aria-checked") === "false");
+        await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight > .lib-acts > button.lib-switch")?.getAttribute("aria-checked") === "false");
         assert.deepEqual(sent.at(-1), { path: "/api/memory/hindsight", body: { on: false, model: "" } });
         assert.equal(await row.locator(".lib-hsmode.on").count(), 0, "local recall and auto reflection turn off");
         assert.equal(await row.locator(".sub").textContent(), w.off);
@@ -525,12 +576,12 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     assert.match(await picker.getAttribute("title"), /Small/);
     assert.equal(await phase(2).textContent(), "Default · Small", "the default stage follows the fastest mode");
 
-    await row.locator("button.lib-switch").click();
-    await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight button.lib-switch")?.getAttribute("aria-checked") === "false");
+    await row.locator(".lib-acts > button.lib-switch").click();
+    await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight > .lib-acts > button.lib-switch")?.getAttribute("aria-checked") === "false");
     assert.deepEqual(last(), { on: false, model: "", fastest: true, extractModel: "dt/m1", consolidateModel: "dt/small" });
 
-    await row.locator("button.lib-switch").click();
-    await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight button.lib-switch")?.getAttribute("aria-checked") === "true");
+    await row.locator(".lib-acts > button.lib-switch").click();
+    await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight > .lib-acts > button.lib-switch")?.getAttribute("aria-checked") === "true");
     assert.deepEqual(last(), { on: true, model: "", fastest: true, extractModel: "dt/m1", consolidateModel: "dt/small" });
     await row.locator(".sub", { hasText: "Conversation memory is ready" }).waitFor({ timeout: 8000 });
 
@@ -588,7 +639,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         const hs = hindsight();
         await page.route("**/*", server(lang, memories(), distill(), hs, sent));
         const row = page.locator(`${view} .lib-memhindsight`);
-        const sw = row.locator("button.lib-switch");
+        const sw = row.locator(".lib-acts > button.lib-switch");
         const open = async () => {
           await page.goto("http://jianmu.test/");
           await page.locator('button[data-view="library"]').click();
@@ -604,7 +655,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
         assert.equal(await row.locator(".sub").textContent(), w.ready);
 
         await sw.click();
-        await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight button.lib-switch")?.getAttribute("aria-checked") === "false");
+        await page.waitForFunction(() => document.querySelector("#view-library .lib-memhindsight > .lib-acts > button.lib-switch")?.getAttribute("aria-checked") === "false");
         assert.deepEqual(sent.at(-1), { path: "/api/memory/hindsight", body: { on: false, model: "" } });
         assert.equal(await row.locator(".sub").textContent(), w.off);
         const posts = sent.filter((x) => x.path === "/api/memory/hindsight").length;
@@ -705,7 +756,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       const row = page.locator(`${view} .lib-memhindsight`);
       const text = await row.locator(".sub.err").textContent();
       assert.equal(text, words.en.degraded.replace("{problem}", why), problem + ": " + text);
-      assert.equal(await row.locator("button.lib-switch").getAttribute("aria-checked"), "true");
+      assert.equal(await row.locator(".lib-acts > button.lib-switch").getAttribute("aria-checked"), "true");
       assert.equal(await row.locator(".lib-hsmodel").count(), 1, problem + ": no model picker");
       assert.match(await row.locator(".lib-hsmodel").textContent(), /Model One/, problem + ": model was not kept");
       const retry = row.locator(".lib-memory-retry");
@@ -749,7 +800,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await ta.waitFor();
       await ta.fill("Use pnpm in this repo");
       const row = page.locator(`${view} .lib-memhindsight`);
-      await row.locator("button.lib-switch").click();
+      await row.locator(".lib-acts > button.lib-switch").click();
       await row.locator(".sub", { hasText: words.en.starting }).waitFor();
       await row.locator(".sub", { hasText: words.en.ready }).waitFor({ timeout: 8000 });
       assert.equal(await ta.inputValue(), "Use pnpm in this repo");

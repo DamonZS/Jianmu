@@ -1,12 +1,47 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 
 	"github.com/tidwall/gjson"
 )
+
+func memorySystemOne(writer http.ResponseWriter, request *http.Request, decide func(context.Context, []byte) json.RawMessage) {
+	body, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, 2<<20))
+	var input struct {
+		Model     string
+		State     json.RawMessage
+		Questions map[string]struct{ Type string }
+	}
+	if err != nil || json.Unmarshal(body, &input) != nil || input.Model != "hs-decide-1-flash" || len(input.Questions) == 0 {
+		http.Error(writer, "invalid memory decision", http.StatusBadRequest)
+		return
+	}
+	if answer := decide(request.Context(), body); answer != nil {
+		writeJSON(writer, http.StatusOK, answer)
+		return
+	}
+	var choices map[string]string
+	switch {
+	case input.Questions["relation"].Type == "choice":
+		choices = observationChoices(string(input.State))
+	case input.Questions["impact"].Type == "choice":
+		choices = map[string]string{"impact": pageImpact(gjson.ParseBytes(input.State).String())}
+	}
+	answers := make(map[string]map[string]string, len(input.Questions))
+	for name, question := range input.Questions {
+		if question.Type != "choice" || choices[name] == "" {
+			http.Error(writer, "decision unavailable", http.StatusBadRequest)
+			return
+		}
+		answers[name] = map[string]string{"choice": choices[name]}
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"answers": answers})
+}
 
 func memoryDecision(w http.ResponseWriter, r *http.Request) {
 	var request struct {

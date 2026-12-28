@@ -49,9 +49,10 @@ type Input struct {
 }
 
 type Client struct {
-	rpc     *rpc.Client
-	cfg     Config
-	console controlPlane
+	rpc      *rpc.Client
+	cfg      Config
+	console  controlPlane
+	decision decisionService
 }
 
 var running atomic.Pointer[Client]
@@ -322,6 +323,9 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, selected Model
 	params := map[string]string{"model": selected.Extract, "consolidate": selected.Consolidate, "reflect": selected.Reflect,
 		"url": "http://" + listener.Addr().String() + "/v1", "port": apiPort,
 		"embedding": models[0], "reranker": models[1]}
+	if cfg.LocalDecision {
+		params["localDecision"] = "true"
+	}
 	if err := client.call(start, "start", params, &state); errors.Is(err, context.DeadlineExceeded) {
 		return "timeout"
 	} else if err != nil {
@@ -335,6 +339,10 @@ func serve(ctx context.Context, handler ModelHandler, cfg Config, selected Model
 		return "startup"
 	}
 	consoleCtx, stopConsole := context.WithCancel(ctx)
+	if cfg.LocalDecision {
+		stopDecision := client.decision.start(ctx)
+		defer stopDecision()
+	}
 	client.console.ctx = consoleCtx
 	client.console.node = node
 	defer func() {

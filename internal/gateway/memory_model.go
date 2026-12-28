@@ -133,7 +133,11 @@ func (run *memoryRun) request(from provider.Protocol, body []byte) ([]byte, stri
 	if from == provider.Responses {
 		prefix = gjson.GetBytes(body, "instructions").String()
 	} else if from == provider.Chat && gjson.GetBytes(body, "messages.0.role").String() == "system" {
-		prefix = gjson.GetBytes(body, "messages.0.content").String()
+		system := gjson.GetBytes(body, "messages.0.content")
+		prefix = system.String()
+		if system.Type == gjson.String && (task == "page" || task == "reflect") {
+			body, prefix = memoryToolPrefix(body, system)
+		}
 	}
 	if run.kind != "" && prefix != "" {
 		run.cacheKey = hindsightID(run.kind + "\x00" + prefix)
@@ -143,6 +147,22 @@ func (run *memoryRun) request(from provider.Protocol, body []byte) ([]byte, stri
 		body = memoryChatRequest(body, model, light)
 	}
 	return withModel(body, model), model
+}
+
+func memoryToolPrefix(body []byte, system gjson.Result) ([]byte, string) {
+	const tools = "\n\n## Functions\n\nYou act by calling these functions:\n\n"
+	text := system.String()
+	bank := strings.Index(text, "\n\n## Memory Bank: ")
+	functions := strings.LastIndex(text, tools)
+	if bank <= 0 || functions <= bank {
+		return body, text
+	}
+	schema := text[functions+len(tools):]
+	if !strings.HasPrefix(schema, "[") || !gjson.Valid(schema) {
+		return body, text
+	}
+	prefix := text[:bank] + text[functions:]
+	return spliced(body, system, noteQuoted(prefix+text[bank:functions])), prefix
 }
 
 var changedFact = lazyre.New(`(?i)\b(not|no|never|instead|replace[ds]?|formerly|revert\w*|changed?|correction|deprecated|supersede[ds]?|conflict\w*|nicht|kein|statt)\b|改[为為]|不再|不要|取消|废弃|禁[止用]|更正|取代|而非|[冲衝]突|矛盾|撤销|廃止|変更`)
@@ -211,6 +231,13 @@ func (s *Server) hindsightModel(cfg hindsight.Config) http.Handler {
 			return
 		}
 		switch r.URL.Path {
+		case "/v1/systemone":
+			if !cfg.LocalDecision {
+				http.NotFound(w, r)
+				return
+			}
+			memorySystemOne(w, r, hindsight.Current().Decide)
+			return
 		case "/v1/decisions":
 			memoryDecision(w, r)
 			return

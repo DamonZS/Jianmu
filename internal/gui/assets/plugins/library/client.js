@@ -1792,6 +1792,18 @@ jianmu.plugin("library", (ctx) => {
       plist.append(pr);
     }
     more.append(plist);
+    const decisionState = !h.localDecision ? "" : ({
+      starting: t("Starting the local decision model…"),
+      ready: t("Local decision model is ready"),
+      fallback: t("The local decision model isn't available. Using local rules instead of a cloud decision model."),
+    }[h.decisionState] || "");
+    const decision = el("div", "lib-hsdecision");
+    const dwho = el("div", "lib-hsdecisionwho");
+    dwho.append(el("div", "lib-hsdecisionname", t("Local decision model")));
+    if (!decisionState) dwho.append(el("div", "lib-hsdecisionnote", t("Runs the decision model on this computer with Docker and NVIDIA. Downloads the model when turned on. If the local model is unavailable, local rules are used instead of a cloud decision model.")));
+    if (decisionState) dwho.append(el("div", "lib-hsdecisionstate" + (h.decisionState === "fallback" ? " warn" : ""), decisionState));
+    decision.append(dwho, toggle(!!h.localDecision, t("Local decision model"), (on) => hsChange({ localDecision: on })));
+    more.append(decision);
     more.ontoggle = () => { hsModelsOpen = more.open; };
     if (err && ["node", "uvx", "python", "runtime", "models", "startup", "timeout", "port", "daemon"].includes(h.problem)) {
       acts.append(button(t("Try again"), "action lib-memory-retry", (_, retry) => {
@@ -1927,6 +1939,7 @@ jianmu.plugin("library", (ctx) => {
     if (next.extractModel) body.extractModel = next.extractModel;
     if (next.consolidateModel) body.consolidateModel = next.consolidateModel;
     if (next.reflectModel) body.reflectModel = next.reflectModel;
+    if (next.localDecision || "localDecision" in patch) body.localDecision = !!next.localDecision;
     return body;
   }
   async function hsChange(patch) {
@@ -1944,7 +1957,7 @@ jianmu.plugin("library", (ctx) => {
   function hsWatch() {
     clearTimeout(hsPoll);
     const h = hs;
-    if (!h?.on || (h.state !== "starting" && h.state !== "degraded")) return;
+    if (!h?.on || (h.state !== "starting" && h.state !== "degraded" && h.decisionState !== "starting")) return;
     if (tab !== "memory" || page.hidden || document.hidden) return;
     hsPoll = setTimeout(async () => {
       if (tab !== "memory" || page.hidden || document.hidden) return;

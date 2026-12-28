@@ -121,8 +121,8 @@ It is independent of the instruction digest and Learn from conversations.
 Turning it off stops the combined lookup, the managed console and new
 Hindsight processing; neither store is deleted.
 `GET /api/memory/hindsight` and `POST` with
-`{on,model}` accept optional `fastest`, `extractModel`, `consolidateModel`
-and `reflectModel`. Both return the saved choices, `auto` (fastest),
+`{on,model}` accept optional `fastest`, `extractModel`, `consolidateModel`,
+`reflectModel` and `localDecision`. Both return the saved choices, `auto` (fastest),
 `autoExtract`, `autoConsolidate`, `autoReflect` (Smart saving candidates),
 `state` and a fixed `problem` code on failure. `hindsight.json` beside
 `memory.json` holds only the choices.
@@ -275,7 +275,26 @@ fact type. The callback skips lines already present and sends remaining
 changes to the delta editor without a reflect loop. The engine still handles
 retractions, initial builds, topic changes and full refresh requests.
 
-Memory calls use a task and system-prefix digest as a cache routing hint on
+`localDecision` is off by default. When enabled, the [local service](../../internal/hindsight/decision_service.go)
+starts the official `hs-decide-1-flash:1127` container in the background;
+`decisionState` reports `starting`, `ready` or `fallback`. The engine's
+`typesafe` option selects the System One wire format, **not** its hosted
+service: the base URL is the gateway's private loopback listener. The
+[decision adapter](../../internal/gateway/memory_decision.go) sends the
+engine's questions to the local plugin only. It checks the plugin identity
+header and does not follow redirects. No provider key is needed for decisions.
+The engine cross-checks restatements, filters page deltas by semantic impact,
+and uses rank, depth and sufficiency judgments to stop retrieval early.
+On failure, the adapter handles consolidation and page changes with the
+existing rules. It returns no fabricated scores: the engine keeps evidence
+and lets the ordinary reflection loop decide when to finish. Normal recall
+always retains its existing local reranker. This does not enable the provider
+Batch API or change where generative tasks run.
+
+For page and reflection Chat requests that use the pinned tool schema format,
+the gateway places the fixed function list before bank-specific context in the
+same system message. Unknown formats and user messages are left untouched.
+Memory calls use a task and fixed-prefix digest as a cache routing hint on
 eligible providers, preserving explicit keys. `GET /api/memory/hindsight?usage=today`
 reads the local ledger on demand for `hindsight` and `memory`, grouping by
 agent, model and task (retain, dedup, consolidate, page, reflect, learn, tidy).

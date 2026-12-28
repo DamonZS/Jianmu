@@ -15,7 +15,7 @@ const mapPathToBank = Object.create(null);
 const instanceName = 'jianmu-' + createHash('sha256').update(homedir()).digest('hex').slice(0, 16);
 let server;
 
-async function start({ url, model, consolidate, reflect, port, embedding, reranker }) {
+async function start({ url, model, consolidate, reflect, port, embedding, reranker, localDecision }) {
   process.env.HINDSIGHT_EMBED_DAEMON_STARTUP_TIMEOUT = '420';
   const local = new HindsightServer({
     profile: 'jianmu', port: Number(port), embedVersion: '1.4.1', readyTimeoutMs: 180000,
@@ -30,11 +30,12 @@ async function start({ url, model, consolidate, reflect, port, embedding, rerank
       HINDSIGHT_API_LLM_PROMPT_CACHE_ENABLED: 'true',
       HINDSIGHT_API_DECISION_MODEL_BASE_URL: new URL(url).origin,
       HINDSIGHT_API_DECISION_MODEL_API_KEY: 'jianmu-hindsight',
-      HINDSIGHT_API_DECISION_MODEL_MODEL: 'pangu-local',
-      HINDSIGHT_API_DECISION_MODEL_PROVIDER: 'openai',
+      HINDSIGHT_API_DECISION_MODEL_MODEL: localDecision ? 'hs-decide-1-flash' : 'pangu-local',
+      HINDSIGHT_API_DECISION_MODEL_PROVIDER: localDecision ? 'typesafe' : 'openai',
+      ...(localDecision && { HINDSIGHT_API_DECISION_MODEL_TOKENIZER: 'cl100k_base', HINDSIGHT_API_DECISION_MODEL_MAX_REQUEST_TOKENS: '54000' }),
       HINDSIGHT_API_RECALL_DECISION_MODEL_PROVIDER: 'none',
-      HINDSIGHT_API_REFLECT_USE_DECISION_MODEL: 'false',
-      HINDSIGHT_API_MENTAL_MODEL_REFRESH_USE_DECISION_MODEL: 'false',
+      HINDSIGHT_API_REFLECT_USE_DECISION_MODEL: localDecision || 'false',
+      HINDSIGHT_API_MENTAL_MODEL_REFRESH_USE_DECISION_MODEL: localDecision || 'false',
       HINDSIGHT_API_MENTAL_MODEL_DELTA_USE_DECISION_MODEL: 'true',
       HINDSIGHT_API_CONSOLIDATION_LLM_MODEL: consolidate,
       HINDSIGHT_API_REFLECT_LLM_MODEL: reflect,

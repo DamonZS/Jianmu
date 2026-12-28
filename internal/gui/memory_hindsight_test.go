@@ -20,6 +20,9 @@ func TestHindsightMemorySettings(t *testing.T) {
 		return rec
 	}
 	initial := request("GET", "")
+	if gjson.Get(initial.Body.String(), "localDecision").Bool() {
+		t.Fatal("local container download must be opt-in")
+	}
 	if initial.Code != 200 || !gjson.Get(initial.Body.String(), "on").Bool() || gjson.Get(initial.Body.String(), "model").String() != "" {
 		t.Fatalf("Pangu Memory should start on with automatic selection: %s", initial.Body)
 	}
@@ -41,10 +44,13 @@ func TestHindsightMemorySettings(t *testing.T) {
 			t.Fatalf("accepted an unqualified %s", key)
 		}
 	}
-	if got := request("POST", `{"on":true,"fastest":true,"extractModel":"local/small","consolidateModel":"local/strong","reflectModel":"local/deep"}`); got.Code != 200 {
+	if got := request("POST", `{"on":true,"localDecision":true,"fastest":true,"extractModel":"local/small","consolidateModel":"local/strong","reflectModel":"local/deep"}`); got.Code != 200 {
 		t.Fatalf("save stage choices: %s", got.Body)
 	}
 	stages := gjson.Parse(request("GET", "").Body.String())
+	if !stages.Get("localDecision").Bool() || stages.Get("decisionState").String() == "ready" {
+		t.Fatalf("local decision settings without a running gateway: %s", stages.Raw)
+	}
 	if !stages.Get("fastest").Bool() || stages.Get("reflectModel").String() != "local/deep" || !stages.Get("autoExtract").Exists() || !stages.Get("autoConsolidate").Exists() || !stages.Get("autoReflect").Exists() {
 		t.Fatalf("stage choices: %s", stages.Raw)
 	}
