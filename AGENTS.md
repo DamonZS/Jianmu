@@ -42,6 +42,13 @@ without a checkout result, never for a workflow cancellation or build error.
 Use `make app APP_GOARCH=amd64` or `APP_GOARCH=arm64`, keep `assetpack`
 native and check each app with `lipo`. Verify and upload each DMG separately.
 
+## Release uploads (2026-12-29)
+
+Release `52325282832` built all six packages but the Windows x64 upload
+failed, leaving a draft. Upload one file at a time and retry only missing
+or mismatched draft assets. Compare GitHub's uploaded SHA-256 digests with
+the build outputs, including `SHA256SUMS` itself, before publishing.
+
 ## Antigravity desktop on Windows
 
 Detect the desktop app (`antigravity`) via its registered executable and

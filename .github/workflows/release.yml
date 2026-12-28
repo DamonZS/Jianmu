@@ -185,12 +185,44 @@ jobs:
           path: .
       - name: SHA256SUMS
         run: cd dist && sha256sum jianmu-* > SHA256SUMS && cat SHA256SUMS
-      - uses: softprops/action-gh-release@v2
+      - name: Prepare the release draft
+        id: draft
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.trigger-release.outputs.version }}
           target_commitish: ${{ github.sha }}
           name: ${{ needs.trigger-release.outputs.version }}
           body_path: notes.md
-          files: dist/*
-          fail_on_unmatched_files: false
+          draft: true
           prerelease: ${{ contains(needs.trigger-release.outputs.version, '-') }}
+      - name: Upload and verify release assets before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.trigger-release.outputs.version }}
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          release="repos/$GH_REPO/releases/$RELEASE_ID"
+          expected=$({ cat SHA256SUMS; sha256sum --text SHA256SUMS; } | sort)
+          uploaded_assets() {
+            gh api "$release" --jq '
+              if .draft then .assets[] | select(.state == "uploaded") | "\(.digest | ltrimstr("sha256:"))  \(.name)"
+              else error("Refusing to overwrite a published release") end' | sort
+          }
+
+          uploaded=$(uploaded_assets)
+          for attempt in 1 2 3; do
+            if [[ "$uploaded" == "$expected" ]]; then break; fi
+            while read -r digest file; do
+              if grep -Fxq "$digest  $file" <<<"$uploaded"; then continue; fi
+              echo "Uploading $file (attempt $attempt/3)"
+              timeout 180s gh release upload "$VERSION" "$file" --clobber ||
+                echo "::warning::Upload of $file did not complete normally; checking the draft"
+            done <<<"$expected"
+            sleep $((attempt * 5))
+            uploaded=$(uploaded_assets)
+          done
+          diff -u --label expected --label uploaded <(echo "$expected") <(echo "$uploaded")
+          gh api --method PATCH "$release" -F draft=false --silent
