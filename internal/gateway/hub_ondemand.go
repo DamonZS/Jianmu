@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/DamonZS/Jianmu/internal/gwtool"
 	"github.com/DamonZS/Jianmu/internal/settings"
 )
 
@@ -302,7 +303,8 @@ func hubCallNamed(ctx context.Context, ts []hubTool, agent, name string) (hubToo
 	}
 	var found []hubTool
 	for _, t := range ts {
-		if strings.EqualFold(t.name, name) || strings.EqualFold(t.Tool, name) {
+		legacySearch := name == gwtool.LegacySearchPages && t.Server == memoryServerName && t.Tool == gwtool.SearchPages
+		if strings.EqualFold(t.name, name) || strings.EqualFold(t.Tool, name) || legacySearch {
 			found = append(found, t)
 		}
 	}

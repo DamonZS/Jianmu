@@ -81,7 +81,7 @@ var cards struct {
 
 // cardKey is s as the hub runs it, short.
 func cardKey(s *Server) string {
-	h := sha256.Sum256([]byte(hubKey(s)))
+	h := sha256.Sum256([]byte(hubKey(s) + memoryToolsKey(s)))
 	return hex.EncodeToString(h[:8])
 }
 

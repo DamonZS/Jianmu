@@ -212,12 +212,16 @@ explicit deep reflection. Only with evidence does it request low-budget
 reflection, falling back to pages or local hits on failure or empty output.
 Tool continuations reuse the last injection. Explicit MCP reflection keeps
 the original tool budget. Successful transcripts still go to `onTranscript`.
-The runtime's tool specifications and handlers are available alongside the
-three original tools through the local Jianmu Memory MCP server. At startup
-Jianmu derives a cached adapter from the pinned package. Its prompt and MCP
-templates credit `🧠 盘古记忆 (<page>)` without rewriting page titles, stored
-content or protocol names. Reconnect clients that cached the old tool list
-and start a fresh conversation to pick up the new instructions.
+The local `jianmu-memory` MCP server lists the runtime tools alongside the
+three original tools. Search knowledge pages with `jianmu_search_pages`
+(`jianmu-memory__jianmu_search_pages` through the router). While conversation
+memory starts, clients can discover the search tool before it can answer.
+The old `hindsight_search_pages` name still works for existing calls and
+permissions but is not listed separately. At startup Jianmu derives a cached
+adapter from the pinned package. Its guides and reminders use the public name
+and credit `🧠 盘古记忆 (<page>)` without rewriting page titles or stored content.
+Reconnect clients that cached the old tool list and start a fresh conversation
+to pick up the new instructions.
 
 The [gateway adapter](../../internal/gateway/hindsight.go) scopes local
 conversations by the `memory.ProjectOf` key or a personal bank without a

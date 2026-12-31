@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/DamonZS/Jianmu/internal/gwtool"
 	"github.com/DamonZS/Jianmu/internal/update"
 )
 
@@ -56,6 +57,13 @@ func (l *Library) heal() {
 	l.healMarketLines() // a market server's line that never started (market_launch.go)
 	exe := ""
 	for _, s := range l.MCP {
+		if s != nil && isMemory(s) {
+			for index, name := range s.DisabledTools {
+				if name == gwtool.LegacySearchPages {
+					s.DisabledTools[index] = gwtool.SearchPages
+				}
+			}
+		}
 		if s == nil || !ownServer(s) || runsHere(s.Command) {
 			continue
 		}

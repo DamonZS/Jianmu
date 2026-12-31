@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/DamonZS/Jianmu/internal/capre"
+	"github.com/DamonZS/Jianmu/internal/gwtool"
 )
 
 // A key's MCP list (Key.MCP, wakaka on Discord) holds it to some of the
@@ -101,6 +102,9 @@ func (who Identity) MCPServer(server string) (ok, every bool) {
 func (who Identity) MCPAllows(server, tool string) bool {
 	allows := func(l []string) bool {
 		ok, every := mcpServer(l, server)
+		if server == "jianmu-memory" && (tool == gwtool.SearchPages || tool == gwtool.LegacySearchPages) {
+			return every || slices.Contains(l, server+"/"+gwtool.SearchPages) || slices.Contains(l, server+"/"+gwtool.LegacySearchPages)
+		}
 		return every || ok && slices.Contains(l, server+"/"+tool)
 	}
 	return allows(who.MCP) && (who.Issuer == nil || allows(who.Issuer.MCP))

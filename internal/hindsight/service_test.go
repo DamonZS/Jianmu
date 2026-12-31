@@ -25,11 +25,18 @@ func TestAgentCreditOnCachedInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	const original = `var CREDIT_RE = /from hindsight memory/i;
+const TOOL_RE = /hindsight_(?:[a-z]+_)*[a-z]+$/;
 const crediting = "> 🧠 **From Hindsight memory (<page>)** — <facts>";
 const guide = "> 🧠 **From Hindsight memory** — <summary>";
-const refresh = "5 Hindsight pages cover this project: search them (hindsight_search_pages) before bugs, tests, new work and commits, and credit any hit you use.";`
+const refresh = "5 Hindsight pages cover this project: search them (hindsight_search_pages) before bugs, tests, new work and commits, and credit any hit you use.";
+const page = { name: "hindsight_read_page", description: "Read a page found with hindsight_search_pages." };
+const search = { name: "hindsight_search_pages", description: "Search project pages with hindsight_search_pages; cite them in <hindsight_memory>." };`
 	upstream := filepath.Join(dist, "dsh.js")
 	if err := os.WriteFile(upstream, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cached := filepath.Join(dist, "jianmu-dsh.mjs")
+	if err := os.WriteFile(cached, []byte("stale hindsight_search_pages"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	previous := runtimeEntries
@@ -43,14 +50,31 @@ const refresh = "5 Hindsight pages cover this project: search them (hindsight_se
 	if data, err := os.ReadFile(upstream); err != nil || string(data) != original {
 		t.Fatal("changed the installed tool package")
 	}
-	data, err := os.ReadFile(filepath.Join(dist, "jianmu-dsh.mjs"))
+	data, err := os.ReadFile(cached)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"🧠 **盘古记忆 (<page>)**", "🧠 **盘古记忆**", "5 盘古记忆 pages", "hindsight_search_pages", "credit any hit you use as 🧠 盘古记忆 (<page>)", "from hindsight memory|"} {
-		if !strings.Contains(string(data), want) {
-			t.Errorf("agent guide missing %q: %s", want, data)
+	generated := string(data)
+	for _, want := range []string{
+		"🧠 **盘古记忆 (<page>)**",
+		"🧠 **盘古记忆**",
+		"5 盘古记忆 pages",
+		"search them (jianmu_search_pages) before bugs",
+		"found with jianmu_search_pages",
+		"Search project pages with jianmu_search_pages",
+		`name: "hindsight_search_pages"`,
+		`name: "hindsight_read_page"`,
+		"<hindsight_memory>",
+		"credit any hit you use as 🧠 盘古记忆 (<page>)",
+		"from hindsight memory|",
+		"/(?:hindsight_(?:[a-z]+_)*[a-z]+|jianmu_search_pages)$/",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("agent guide missing %q: %s", want, generated)
 		}
+	}
+	if got := strings.Count(generated, "hindsight_search_pages"); got != 1 {
+		t.Errorf("hindsight_search_pages should remain only as the tool definition name, got %d: %s", got, generated)
 	}
 }
 

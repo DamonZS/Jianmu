@@ -19,6 +19,11 @@ import "sync"
 // search MCP server and Codex's search when ChatGPT can't answer it.
 const WebSearch = "web_search"
 
+const (
+	SearchPages       = "jianmu_search_pages"
+	LegacySearchPages = "hindsight_search_pages"
+)
+
 // PluginTools are the tools the user's plugins give (their OpenCode tool
 // hook), served over jianmu's plugin tools MCP server.
 const PluginTools = "plugin_tools"

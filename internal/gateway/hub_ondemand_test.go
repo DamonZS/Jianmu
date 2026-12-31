@@ -47,6 +47,30 @@ func initInstructions(t *testing.T, body string) string {
 
 const hubInit = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`
 
+func TestHubPageSearchDiscovery(t *testing.T) {
+	fresh(t)
+	search := HubTool{Server: memoryServerName, Tool: "jianmu_search_pages", Spec: hubSpec("jianmu_search_pages"), Roots: true}
+	tools := append(manyHubTools(hubOnDemandOver), search)
+	withHub(t, &fakeHub{on: true, tools: map[string][]HubTool{"codex": tools, "opencode": tools}})
+	handler := lanGuard(New().Handler())
+	const routed = "jianmu-memory__jianmu_search_pages"
+	listed := listedNames(t, readMCP(t, hubPost(handler, "codex", here, toolsList)))
+	if !slices.Contains(listed, routed) || slices.Contains(listed, "jianmu-memory__hindsight_search_pages") {
+		t.Fatalf("Codex tools: %v", listed)
+	}
+	found := readMCP(t, hubPost(handler, "opencode", here, toolsCall(hubFindTool, `{"query":"jianmu_search_pages"}`)))
+	if !strings.Contains(found.Result.Content[0].Text, routed) {
+		t.Fatalf("find_tools: %+v", found)
+	}
+	for _, name := range []string{"jianmu_search_pages", "hindsight_search_pages"} {
+		args := `{"name":"` + name + `","arguments":{"query":"build"}}`
+		called := readMCP(t, hubPost(handler, "opencode", here, toolsCall(hubCallTool, args), "Accept", "application/json"))
+		if called.Result.IsError || called.Result.Content[0].Text != "ran jianmu-memory jianmu_search_pages" {
+			t.Fatalf("call_tool %s: %+v", name, called)
+		}
+	}
+}
+
 // An agent that doesn't search its MCP tools itself, given more than
 // hubOnDemandOver, is given find_tools and call_tool in their place
 // (ArvinCharl on X: the tools filled the context); the instructions say

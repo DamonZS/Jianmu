@@ -95,7 +95,7 @@ The gateway can't import the library (the library imports the gateway), so the g
 - A gateway key with no hold reaches the Library's other command servers through the router from another computer while it is on, as it reaches plugin tools. They run with the user's rights on this computer. A key held to some models, accounts or a spend limit (`nativeHeld`) is given only the HTTP servers elsewhere (`HubServer.Program` false), not a program run here.
 - A tools plugin's server (`plugin` set, [Plugin tools](plugin-tools.md)) is behind the router as any server is, but its tools are listed and run in this process through the plugin host, not over its URL, and they aren't cached: the host has them.
 - A Remote jianmu's server is offered once and asked for only then; a remote whose router is turned off later keeps its server (its tools list empty). The provider's own extra headers (a proxy's) aren't carried to it, and a remote with several keys is asked with its first (`p.Key`). A server the user added at another jianmu's router also sends `X-Magpie-Router`, so that router leaves out its own Remote jianmus' servers for it.
-- The tools a server listed are cached until it says they changed, it is edited, or the switch is turned off. A server that changes its tools without saying so shows them after one of those.
+- The tools a server listed are cached until it says they changed, it is edited, or the switch is turned off. For [Pangu Memory](memory.md#pangu-memory), the router also refreshes the tool list and server description when conversation memory is enabled, disabled or becomes ready, without restarting the MCP connection.
 
 ## Verification
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
+	"github.com/DamonZS/Jianmu/internal/gwtool"
 	"github.com/DamonZS/Jianmu/internal/hindsight"
 	"github.com/DamonZS/Jianmu/internal/memory"
 	"github.com/DamonZS/Jianmu/internal/provider"
@@ -261,17 +262,32 @@ func PanguSearch(ctx context.Context, query memory.Query, local []memory.Hit) []
 func hindsightTools(r *http.Request) []json.RawMessage {
 	call := hindsightAccess()
 	if call == nil {
-		return nil
+		return pendingPageSearch()
 	}
 	result, err := call(r.Context(), "tools", hindsight.Input{Bank: "personal"})
-	if err != nil {
-		return nil
-	}
 	var tools []json.RawMessage
-	if json.Unmarshal(result, &tools) != nil {
-		return nil
+	if err != nil || json.Unmarshal(result, &tools) != nil || len(tools) == 0 {
+		return pendingPageSearch()
+	}
+	for index, tool := range tools {
+		if name := gjson.GetBytes(tool, "name"); name.String() == gwtool.LegacySearchPages {
+			tools[index] = spliced(tool, name, noteQuoted(gwtool.SearchPages))
+		}
 	}
 	return tools
+}
+
+func pendingPageSearch() []json.RawMessage {
+	view, err := hindsight.Read()
+	if err != nil || !view.On {
+		return nil
+	}
+	return []json.RawMessage{json.RawMessage(`{
+		"name":"` + gwtool.SearchPages + `",
+		"description":"Search this project's 盘古记忆 knowledge pages. Retry after startup if the memory service is not ready.",
+		"inputSchema":{"type":"object","properties":{"query":{"type":"string","description":"what to look for"}},"required":["query"]},
+		"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}
+	}`)}
 }
 
 func hindsightTool(r *http.Request, name string, args, meta json.RawMessage) any {

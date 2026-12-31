@@ -17,6 +17,7 @@ import (
 	"github.com/DamonZS/Jianmu/internal/access"
 	"github.com/DamonZS/Jianmu/internal/agent"
 	"github.com/DamonZS/Jianmu/internal/gateway"
+	"github.com/DamonZS/Jianmu/internal/hindsight"
 )
 
 // hubSandbox is a sandbox with the hub's servers ended when the test is.
@@ -750,6 +751,44 @@ func TestHubTellsJianmuMemoryItsCaller(t *testing.T) {
 	}
 	if got := hubText(t, res); strings.Contains(got, "meta=") {
 		t.Errorf("another server was told the caller: %q", got)
+	}
+}
+
+func TestHubMemoryPageSearch(t *testing.T) {
+	hubSandbox(t)
+	fixture := filepath.Join(t.TempDir(), "tools.json")
+	write(t, fixture, `{"jsonrpc":"2.0","result":{"tools":[{"name":"memory_search"}]}}`)
+	server := fakeStdio(t, "ok", map[string]string{"JIANMU_FAKE_MCP_TOOLS": fixture})
+	server.Name, server.Args, server.Agents = memoryServerName, []string{"mcp", "memory"}, []string{"codex"}
+	ok(t)(SaveServer("", *server))
+	ok(t)(SetMCPHub(true))
+	hub := theHub{}
+	ctx := t.Context()
+	if got := hubNames(hub.Tools(ctx, "codex")); !slices.Equal(got, []string{"jianmu-memory/memory_search"}) {
+		t.Fatalf("initial list: %v", got)
+	}
+	write(t, fixture, `{"jsonrpc":"2.0","result":{"tools":[{"name":"memory_search"},{"name":"jianmu_search_pages"}]}}`)
+	stop := hindsight.Start(ctx, nil, func() hindsight.Models { return hindsight.Models{} })
+	defer stop()
+	for deadline := time.Now().Add(3 * time.Second); !hindsight.Enabled(); {
+		if time.Now().After(deadline) {
+			t.Fatal("conversation memory did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := hubNames(hub.Tools(ctx, "codex")); !slices.Equal(got, []string{"jianmu-memory/jianmu_search_pages", "jianmu-memory/memory_search"}) {
+		t.Fatalf("cached the startup list: %v", got)
+	}
+	for _, disabled := range []string{"hindsight_search_pages", "jianmu_search_pages"} {
+		ok(t)(ServerTools(server.Name, []string{disabled}))
+		if got := hubNames(hub.Tools(ctx, "codex")); !slices.Equal(got, []string{"jianmu-memory/memory_search"}) {
+			t.Fatalf("disabled %s, got %v", disabled, got)
+		}
+		for _, name := range []string{"jianmu_search_pages", "hindsight_search_pages"} {
+			if _, err := hub.Call(ctx, "codex", server.Name, name, json.RawMessage(`{}`)); err == nil || !strings.Contains(err.Error(), "turned off") {
+				t.Fatalf("disabled %s, called %s: %v", disabled, name, err)
+			}
+		}
 	}
 }
 

@@ -20,6 +20,7 @@ import (
 
 	"github.com/DamonZS/Jianmu/internal/appdir"
 	"github.com/DamonZS/Jianmu/internal/edit"
+	"github.com/DamonZS/Jianmu/internal/gwtool"
 	"github.com/DamonZS/Jianmu/internal/proc"
 )
 
@@ -175,7 +176,11 @@ func stage(ctx context.Context, dir string) error {
 	return edit.WriteAtomic(filepath.Join(dist, "jianmu-dsh.mjs"), []byte(agentLabels.Replace(string(data))))
 }
 
+const runtimeSearchSpec = `name: "` + gwtool.LegacySearchPages + `"`
+
 var agentLabels = strings.NewReplacer(
+	runtimeSearchSpec, runtimeSearchSpec,
+	gwtool.LegacySearchPages, gwtool.SearchPages,
 	"**From Hindsight memory", "**盘古记忆",
 	"credit any hit you use.", "credit any hit you use as 🧠 盘古记忆 (<page>).",
 	"Hindsight page", "盘古记忆 page",
@@ -186,6 +191,7 @@ var agentLabels = strings.NewReplacer(
 	"No synthesis is injected automatically in this configuration; call hindsight_reflect only when those pages are too shallow and deeper reasoning is needed.", "Use hindsight_reflect only for unresolved questions that need deeper reasoning.",
 	"retrieved by Hindsight", "retrieved by 盘古记忆",
 	`/from hindsight memory/i`, `/from hindsight memory|🧠\s*\**(?:jianmu\b|盘古记忆)/i`,
+	`/hindsight_(?:[a-z]+_)*[a-z]+$/`, `/(?:hindsight_(?:[a-z]+_)*[a-z]+|jianmu_search_pages)$/`,
 )
 
 var runtimeEntries = map[string][]pinnedFile{

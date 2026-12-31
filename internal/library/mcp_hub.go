@@ -49,6 +49,8 @@ import (
 
 	"github.com/DamonZS/Jianmu/internal/agent"
 	"github.com/DamonZS/Jianmu/internal/gateway"
+	"github.com/DamonZS/Jianmu/internal/gwtool"
+	"github.com/DamonZS/Jianmu/internal/hindsight"
 	"github.com/DamonZS/Jianmu/internal/mcpauth"
 )
 
@@ -259,6 +261,13 @@ func isMemory(s *Server) bool {
 	return !s.Remote() && len(s.Args) >= 2 && s.Args[0] == "mcp" && s.Args[1] == "memory"
 }
 
+func memoryToolsKey(s *Server) string {
+	if !isMemory(s) {
+		return ""
+	}
+	return fmt.Sprintf("|%s:%t:%t", gwtool.SearchPages, hindsight.Enabled(), hindsight.Current() != nil)
+}
+
 // wantsCaller is whether a call of s is made with the calling agent's
 // roots and name (imageMeta): jianmu's image and memory servers.
 func wantsCaller(s *Server) bool { return isSelf(s) || isMemory(s) }
@@ -329,6 +338,9 @@ func (theHub) Call(ctx context.Context, agentID, server, tool string, args json.
 	s := ss[i]
 	if s.Bridge != "" && gateway.FromRouter(ctx) {
 		return nil, errors.New("it is another jianmu's router, which isn't run for a jianmu's router")
+	}
+	if isMemory(s) && tool == gwtool.LegacySearchPages {
+		tool = gwtool.SearchPages
 	}
 	if slices.Contains(s.DisabledTools, tool) {
 		return nil, errors.New("the tool is turned off in jianmu's Library")
@@ -488,6 +500,7 @@ type backend struct {
 	err     error         // why the last connection failed
 	list    []map[string]json.RawMessage
 	listed  bool
+	listKey string
 	says    serverSays // what the server said of itself when it was connected to
 	busy    int
 	idle    *time.Timer
@@ -626,8 +639,9 @@ func (b *backend) stop() {
 func (b *backend) tools(ctx context.Context) ([]map[string]json.RawMessage, error) {
 	b.use()
 	defer b.done()
+	key := memoryToolsKey(b.s)
 	b.mu.Lock()
-	if b.listed {
+	if b.listed && b.listKey == key {
 		ts := b.list
 		b.mu.Unlock()
 		return ts, nil
@@ -668,7 +682,7 @@ func (b *backend) tools(ctx context.Context) ([]map[string]json.RawMessage, erro
 		cursor = r.NextCursor
 	}
 	b.mu.Lock()
-	b.list, b.listed = all, true
+	b.list, b.listed, b.listKey = all, true, key
 	b.mu.Unlock()
 	return all, nil
 }

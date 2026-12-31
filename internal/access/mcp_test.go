@@ -37,6 +37,17 @@ func TestCleanMCP(t *testing.T) {
 	}
 }
 
+func TestKeyMCPPageSearchAliases(t *testing.T) {
+	child := Identity{MCP: []string{"jianmu-memory/jianmu_search_pages"}, Issuer: &Identity{MCP: []string{"jianmu-memory/hindsight_search_pages"}}}
+	if !child.MCPAllows("jianmu-memory", "jianmu_search_pages") || !child.MCPAllows("jianmu-memory", "hindsight_search_pages") || child.MCPAllows("jianmu-memory", "hindsight_read_page") {
+		t.Fatal("both spellings should grant only the same page search")
+	}
+	other := Identity{MCP: []string{"other/hindsight_search_pages"}}
+	if other.MCPAllows("other", "jianmu_search_pages") {
+		t.Fatal("unrelated server tools were treated as aliases")
+	}
+}
+
 // What a key may use: everything with no list, a server listed whole
 // with every tool, a listed tool alone of its server, nothing with "-";
 // an issued key is held to its issuer's list too.

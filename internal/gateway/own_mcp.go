@@ -87,7 +87,7 @@ func OwnMCPTools(ctx context.Context) []OwnMCPServer {
 		case imageServerName:
 			s.Tools = []string{GenerateImageTool, GenerateVideoTool, GenerationResultTool}
 		case memoryServerName:
-			s.Tools = []string{memorySearchTool, memorySaveTool, memoryForgetTool}
+			s.Tools = []string{memorySearchTool, memorySaveTool, memoryForgetTool, gwtool.SearchPages}
 		case sessionsServerName:
 			s.Tools = []string{sessionsSearchTool, sessionsReadTool}
 		case artifactsServerName:

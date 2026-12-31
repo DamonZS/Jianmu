@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DamonZS/Jianmu/internal/gwtool"
 	// search by meaning, when switched on (memory.Semantic)
 	_ "github.com/DamonZS/Jianmu/internal/memembed"
 	"github.com/DamonZS/Jianmu/internal/memory"
@@ -141,6 +142,9 @@ func (s *Server) memoryMCPCall(r *http.Request, m mcpMessage) (any, map[string]a
 		}
 		if err := json.Unmarshal(m.Params, &p); err != nil {
 			return nil, map[string]any{"code": -32602, "message": "invalid params: " + err.Error()}
+		}
+		if p.Name == gwtool.SearchPages {
+			p.Name = gwtool.LegacySearchPages
 		}
 		if strings.HasPrefix(p.Name, "hindsight_") {
 			return hindsightTool(r, p.Name, p.Arguments, p.Meta), nil

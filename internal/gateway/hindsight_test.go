@@ -400,3 +400,50 @@ func TestHindsightMemoryMCP(t *testing.T) {
 		t.Fatalf("call: %q error=%v", reply, failed)
 	}
 }
+
+func TestPanguSearchPagesMCP(t *testing.T) {
+	fresh(t)
+	handler := New().Handler()
+	list := func() string {
+		return mcpPostTo(handler, MemoryMCPPath, here, toolsList).Body.String()
+	}
+	useHindsight(t, nil)
+	if cold := list(); !strings.Contains(cold, `"jianmu_search_pages"`) || strings.Contains(cold, "hindsight_search_pages") {
+		t.Fatalf("page search missing before the service is ready: %s", cold)
+	}
+	if _, failed := memPost(t, handler, "jianmu_search_pages", `{"query":"build"}`); !failed {
+		t.Fatal("page search succeeded without the service")
+	}
+	project := gitRepo(t, t.TempDir(), "https://example.org/project.git")
+	useHindsight(t, func(ctx context.Context, method string, input hindsight.Input) (json.RawMessage, error) {
+		if method == "tools" {
+			return json.RawMessage(`[{"name":"hindsight_search_pages","description":"Search project pages","inputSchema":{"type":"object","required":["query"]},"annotations":{"readOnlyHint":true}},{"name":"hindsight_read_page","inputSchema":{"type":"object"}}]`), nil
+		}
+		if method != "call" || input.Name != "hindsight_search_pages" || input.Bank != ProjectBank(memory.ProjectOf(project).Key) || gjson.GetBytes(input.Arguments, "query").String() != "build" {
+			t.Errorf("wrong page search: %+v", input)
+		}
+		return json.RawMessage(`{"content":[{"type":"text","text":"Keep hindsight_search_pages in this record"}]}`), nil
+	})
+	warm := list()
+	search := gjson.Get(warm, `result.tools.#(name=="jianmu_search_pages")`)
+	if strings.Count(warm, `"jianmu_search_pages"`) != 1 || strings.Contains(warm, "hindsight_search_pages") || !strings.Contains(warm, "hindsight_read_page") || search.Get("inputSchema.required.0").String() != "query" || !search.Get("annotations.readOnlyHint").Bool() {
+		t.Fatalf("unexpected page tools: %s", warm)
+	}
+	for _, name := range []string{"jianmu_search_pages", "hindsight_search_pages"} {
+		if reply, failed := memPost(t, handler, name, `{"query":"build"}`, MemoryCwdHeader, project); failed || reply != "Keep hindsight_search_pages in this record" {
+			t.Fatalf("%s reply: %q error=%v", name, reply, failed)
+		}
+	}
+}
+
+func TestPanguSearchPagesOff(t *testing.T) {
+	fresh(t)
+	useHindsight(t, nil)
+	if err := hindsight.Save(hindsight.Config{On: false}); err != nil {
+		t.Fatal(err)
+	}
+	list := mcpPostTo(New().Handler(), MemoryMCPPath, here, toolsList).Body.String()
+	if strings.Contains(list, "search_pages") || !strings.Contains(list, "memory_search") {
+		t.Fatalf("tools with conversation memory off: %s", list)
+	}
+}
