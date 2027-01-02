@@ -395,6 +395,9 @@ body:not(.side-nav) #nav button:is([data-view="groups"], [data-view="artifacts"]
 /* and when even that doesn't fit, the tabs scroll sideways rather than push the page wider */
 .top.packed .seg { min-width: 0; flex: 0 1 auto; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .top.packed .seg::-webkit-scrollbar { display: none; }
+body.window.mac .top.nav-row { height: calc(50px / var(--zoom, 1) + 36px); padding-bottom: 36px; }
+body.window.mac .top.nav-row .seg { top: auto; bottom: 6px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 20px); }
+.top.nav-row .seg button { padding: 0 8px; font-size: 12.5px; }
 /* jianmu web on a phone, or a browser as narrow (phoneWeb): the jianmu and
    the icons in the header, the pages a tab bar at the foot, as an iPhone
    app's: each tab its mark over its word, five at most, the fifth More

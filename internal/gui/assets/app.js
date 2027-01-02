@@ -23638,12 +23638,16 @@ matchMedia("(max-width: 760px), (pointer: coarse) and (max-width: 1024px)").addE
 // centring and take the room between, and at the narrowest they draw in,
 // further still when they don't fit (the 560px window at 150%).
 function fitTop() {
-  const top = $(".top"), nav = $("#nav"), brand = $(".brand"), actions = $(".actions"), st = $(".side-top"), topo = $("#topo");
+  const top = $(".top"), nav = $("#nav"), brand = $(".brand"), actions = $(".actions"), st = $(".side-top");
+  const topo = $(".top > #topo:not([hidden])");
   st?.classList.remove("tight");
   st?.classList.toggle("tight", st.scrollWidth > st.clientWidth);
+  // the tabs closer together are tried in the middle first (#442)
+  const steps = ["tight", "cramped", "inrow", "crowded", "packed"];
+  top.classList.remove(...steps, "nav-row");
   // a phone's browser: the tabs have a row of their own (app.css), at their size;
   // and beside the sidebar the header holds only where the reader is and the icons
-  if (phoneWeb() || sideNav()) { top.classList.remove("tight", "cramped", "inrow", "crowded", "packed"); return; }
+  if (phoneWeb() || sideNav()) return;
   const fits = () => {
     const a = actions.getBoundingClientRect();
     // the buttons sit against the padding; under a page zoom (the text size)
@@ -23652,22 +23656,20 @@ function fitTop() {
     const lead = $("#navBack").offsetParent ? $("#navBack") : brand.offsetParent ? brand : $("#sideToggle");
     let left = lead.offsetParent ? lead.getBoundingClientRect().right
       : top.getBoundingClientRect().left + parseFloat(getComputedStyle(top).paddingLeft);
-    if (topo?.parentNode === top && !topo.hidden) left = Math.max(left, topo.getBoundingClientRect().right);
+    if (topo) left = Math.max(left, topo.getBoundingClientRect().right);
     if (!nav?.offsetParent) return left + 8 <= a.left;
     const n = nav.getBoundingClientRect();
     return left + 8 <= n.left && n.right + 8 <= a.left;
   };
-  top.classList.remove("tight", "cramped", "inrow", "crowded", "packed");
-  if (fits()) return;
-  top.classList.add("tight");
-  if (fits()) return;
-  // the tabs closer together are tried in the middle first (#442)
-  top.classList.add("cramped");
-  if (fits()) return;
-  top.classList.add("inrow");
-  if (fits()) return;
-  top.classList.add("crowded");
-  if (!fits()) top.classList.add("packed");
+  for (const step of steps) {
+    if (fits()) return;
+    top.classList.add(step);
+  }
+  if (topo && document.body.classList.contains("mac")) {
+    nav.style.minWidth = "max-content";
+    if (!fits()) top.classList.replace("inrow", "nav-row");
+    nav.style.minWidth = "";
+  }
 }
 const topFit = new ResizeObserver(fitTop);
 for (const e of [".top", ".brand", ".actions"]) topFit.observe($(e));
@@ -24245,7 +24247,7 @@ if (mode === "window") {
     });
   };
   const ro = new ResizeObserver(tools);
-  for (const e of [$(".top"), $("#crumb"), $(".actions")]) ro.observe(e);
+  for (const e of [$(".top"), $("#topo"), $("#crumb"), $(".actions")]) ro.observe(e);
   addEventListener("resize", tools);
   // the address shown from the start, not only once a page has read the
   // providers: read for the sidebar only while there is one

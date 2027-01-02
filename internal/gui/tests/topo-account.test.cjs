@@ -27,6 +27,7 @@ async function open(t, engine, options, url = "http://jianmu.test/") {
   page.setDefaultNavigationTimeout(60000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  if (options.mac) await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, "platform", { get: () => "MacIntel" }); });
   await page.route("**/*", fixture("zh", "light", events, options));
   await page.goto(url);
   return { page, events, errors };
@@ -120,6 +121,30 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
     assert.equal(await panelPage.page.locator("#topo").isVisible(), false);
     assert.deepEqual(panelPage.errors, []);
     assert.equal(events.some((e) => e.action === "topo-status"), true);
+  });
+
+  test(`${engine}: signing in on a narrow Mac leaves every navigation tab in view`, async (t) => {
+    const { page, errors } = await open(t, engine, { ...account(), mac: true });
+    await page.setViewportSize({ width: 658, height: 598 });
+    await page.locator(".top #nav").waitFor();
+    await page.locator("#topoLogin").click();
+    await page.locator("#topoBalance").waitFor();
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top-h")) === document.querySelector(".top").offsetHeight);
+    const layout = await page.evaluate(() => {
+      const nav = document.querySelector("#nav"), bar = nav.getBoundingClientRect();
+      const account = document.querySelector("#topo").getBoundingClientRect();
+      const actions = document.querySelector(".actions").getBoundingClientRect();
+      return {
+        tabs: nav.clientWidth, content: nav.scrollWidth,
+        separate: bar.top >= Math.max(account.bottom, actions.bottom) && bar.bottom <= document.querySelector(".top").getBoundingClientRect().bottom,
+        title: account.left >= 96 && account.right <= actions.left && actions.right <= innerWidth,
+      };
+    });
+    assert.equal(layout.tabs, layout.content, "navigation needs horizontal scrolling after sign-in");
+    assert(layout.separate && layout.title, JSON.stringify(layout));
+    await page.setViewportSize({ width: 980, height: 598 });
+    await page.waitForFunction(() => document.querySelector("#nav").getBoundingClientRect().top < document.querySelector("#topo").getBoundingClientRect().bottom);
+    assert.deepEqual(errors, []);
   });
 
   test(`${engine}: an import failure is said once, as an error`, async (t) => {
