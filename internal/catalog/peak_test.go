@@ -35,6 +35,17 @@ func TestPeakHours(t *testing.T) {
 		{"2026-10-05", false, true},  // a Monday in the National Day break
 		{"2026-02-16", false, true},  // a Monday in the Spring Festival break
 		{"2026-10-09", true, true},   // a Friday after the break
+		{"2027-01-01", false, true},
+		{"2027-02-05", false, true},
+		{"2027-02-12", false, true},
+		{"2027-02-14", false, false},
+		{"2027-02-15", true, true},
+		{"2027-04-05", false, true},
+		{"2027-05-05", false, true},
+		{"2027-06-09", false, true},
+		{"2027-09-15", false, true},
+		{"2027-10-07", false, true},
+		{"2027-10-08", true, true},
 	} {
 		for hm, peak := range edges {
 			tm := at(c.day, hm)
