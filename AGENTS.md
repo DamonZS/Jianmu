@@ -49,6 +49,10 @@ failed, leaving a draft. Upload one file at a time and retry only missing
 or mismatched draft assets. Compare GitHub's uploaded SHA-256 digests with
 the build outputs, including `SHA256SUMS` itself, before publishing.
 
+## Release 跨年检查（2027-01-02）
+
+Release `53244474770`：DeepSeek 官方 API 的峰谷估价依赖 `internal/catalog/peak.go` 中的中国节假日表。每年公布下一年安排后补表，保留年度检查。2027 年依据[国办发明电〔2026〕10 号](https://www.gov.cn/zhengce/zhengceku/202611/content_7085102.htm)。记忆整理测试中的笔记日期取自保存记录的 `Created`，不要写死测试运行年份。
+
 ## Antigravity desktop on Windows
 
 Detect the desktop app (`antigravity`) via its registered executable and

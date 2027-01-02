@@ -53,7 +53,8 @@ func TestDreamTidiesAndUndoes(t *testing.T) {
 		t.Fatalf("%v %d asked, %+v", err, len(asked), cs)
 	}
 	sent := asked[0]
-	if !strings.HasPrefix(sent, "auto/m\n") || !strings.Contains(sent, "n4 | fact | 2026-") || !strings.Contains(sent, "| fixed | Use tabs") ||
+	if !strings.HasPrefix(sent, "auto/m\n") || !strings.Contains(sent, "Today: "+sb.at.Format(time.DateOnly)) ||
+		!strings.Contains(sent, "n4 | fact | "+u.Created.Local().Format(time.DateOnly)+" | used 0× | fixed | Use tabs") ||
 		strings.Contains(sent, a.ID) || strings.Contains(sent, "Alone in its project") {
 		t.Fatalf("sent:\n%s", sent)
 	}
